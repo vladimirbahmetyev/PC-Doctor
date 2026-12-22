@@ -1,3 +1,4 @@
+import { T, LANG } from './i18n.js';
 import { h, btn, toast } from './ui.js';
 import { icon } from './icons.js';
 import { mountUpdates } from './update.js';
@@ -25,18 +26,18 @@ async function init() {
   }
   const foot = document.getElementById('side-foot');
   foot.append(ctx.info.admin
-    ? h('div', { class: 'admin-chip ok' }, icon('shield'), h('span', null, 'Администратор'))
+    ? h('div', { class: 'admin-chip ok' }, icon('shield'), h('span', null, T('Администратор', 'Administrator')))
     : h('div', { class: 'admin-box' },
-        h('div', { class: 'admin-chip' }, icon('admin'), h('span', null, 'Ограниченный режим')),
-        h('p', null, 'Чистка, дампы и SMART-данные дисков доступны с правами администратора.'),
-        btn('Перезапустить от админа', relaunch, { kind: 'primary', iconName: 'shield', small: true })));
+        h('div', { class: 'admin-chip' }, icon('admin'), h('span', null, T('Ограниченный режим', 'Limited mode'))),
+        h('p', null, T('Чистка, дампы и SMART-данные дисков доступны с правами администратора.', 'Cleanup, crash dumps and disk SMART data need administrator rights.')),
+        btn(T('Перезапустить от админа', 'Restart as admin'), relaunch, { kind: 'primary', iconName: 'shield', small: true })));
   mountUpdates(foot);
   go('overview');
 }
 
 async function relaunch() {
   const ok = await window.api.relaunchAdmin();
-  if (!ok) toast('Запуск от администратора отменён', 'warning');
+  if (!ok) toast(T('Запуск от администратора отменён', 'Restart as administrator was cancelled'), 'warning');
 }
 ctx.relaunch = relaunch;
 
@@ -50,12 +51,15 @@ function go(id, opts) {
     main.append(views[id]);
     p.mount(views[id], ctx);
   }
+  const prev = pages.find((x) => x.id === current);
+  if (prev && prev.id !== id && prev.hide) prev.hide();
   for (const [k, v] of Object.entries(views)) v.hidden = k !== id;
   views[id].classList.remove('enter'); void views[id].offsetWidth; views[id].classList.add('enter');
   main.scrollTop = 0;
   current = id;
   if (p.show) p.show(opts);
   document.getElementById('crumb').textContent = p.title;
+  document.documentElement.lang = LANG;
 }
 
 // Page activity indicator in sidebar

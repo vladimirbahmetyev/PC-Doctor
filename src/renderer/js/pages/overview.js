@@ -1,56 +1,84 @@
+import { T, plural, LOCALE } from '../i18n.js';
 import { h, s, card, btn, badge, meter, ring, bytes, date, duration, num, clear, loader, tip, esc, arr, toneIcon, countLabel } from '../ui.js';
 import { icon } from '../icons.js';
 import { run } from '../run.js';
 
 let root, ctx, data, loading = false;
+// живые показания (live.ps1): идут, пока открыт «Обзор» и окно видно
+let live = null, liveJob = null, shown = false, tilesEl = null, disksEl = null;
 
 export default {
-  id: 'overview', title: 'Обзор', icon: 'home',
-  mount(el, c) { root = el; ctx = c; load(); },
+  id: 'overview', title: T('Обзор', 'Overview'), icon: 'home',
+  mount(el, c) {
+    root = el; ctx = c; shown = true; load();
+    document.addEventListener('visibilitychange', () => (document.hidden ? stopLive() : startLive()));
+  },
+  show() { shown = true; startLive(); },
+  hide() { shown = false; stopLive(); },
 };
+
+function startLive() {
+  if (liveJob || !shown || !data || document.hidden) return;
+  const job = window.api.run('live.ps1', [], (m) => { if (m.t === 'sample') onSample(m.data); });
+  liveJob = job;
+  job.promise.finally(() => { if (liveJob === job) liveJob = null; });
+}
+function stopLive() {
+  if (!liveJob) return;
+  liveJob.cancel();
+  liveJob = null;
+}
+function onSample(s) {
+  live = s;
+  if (!data || !tilesEl?.isConnected) return;
+  const t = tiles(data), dk = disks(data);
+  tilesEl.replaceWith(t); disksEl.replaceWith(dk);
+  tilesEl = t; disksEl = dk;
+}
 
 async function load() {
   if (loading) return;
   loading = true;
-  clear(root).append(header(), loader('Собираю сведения о системе…'));
+  clear(root).append(header(), loader(T('Собираю сведения о системе…', 'Collecting system information…')));
   data = await run(ctx, 'overview', 'overview.ps1').promise;
   loading = false;
   render();
+  startLive();
 }
 
 function header() {
   const hr = new Date().getHours();
-  const hello = hr < 5 ? 'Доброй ночи' : hr < 12 ? 'Доброе утро' : hr < 18 ? 'Добрый день' : 'Добрый вечер';
+  const hello = hr < 5 ? T('Доброй ночи', 'Good night') : hr < 12 ? T('Доброе утро', 'Good morning') : hr < 18 ? T('Добрый день', 'Good afternoon') : T('Добрый вечер', 'Good evening');
   return h('div', { class: 'page-h' },
-    h('div', null, h('h1', null, hello), h('p', null, data ? `${data.computer} · ${data.os.caption.replace('Майкрософт ', '')} ${data.os.version} (сборка ${data.os.build})` : 'Состояние компьютера')),
-    h('div', { class: 'actions' }, btn('Обновить', load, { iconName: 'refresh', disabled: loading })));
+    h('div', null, h('h1', null, hello), h('p', null, data ? `${data.computer} · ${data.os.caption.replace('Майкрософт ', 'Microsoft ')} ${data.os.version} (${T('сборка', 'build')} ${data.os.build})` : T('Состояние компьютера', 'PC health'))),
+    h('div', { class: 'actions' }, btn(T('Обновить', 'Refresh'), load, { iconName: 'refresh', disabled: loading })));
 }
 
 function findings(d) {
   const f = [];
   for (const v of arr(d.volumes)) {
     const p = v.free / v.size;
-    if (p < 0.1) f.push({ tone: 'critical', t: `Почти нет места на ${v.letter}:`, d: `Свободно ${bytes(v.free)} из ${bytes(v.size)}`, go: 'space' });
-    else if (p < 0.2) f.push({ tone: 'warning', t: `Мало места на ${v.letter}:`, d: `Свободно ${bytes(v.free)} (${Math.round(p * 100)}%)`, go: 'space' });
+    if (p < 0.1) f.push({ tone: 'critical', t: T(`Почти нет места на ${v.letter}:`, `Almost no space on ${v.letter}:`), d: T(`Свободно ${bytes(v.free)} из ${bytes(v.size)}`, `${bytes(v.free)} free of ${bytes(v.size)}`), go: 'space' });
+    else if (p < 0.2) f.push({ tone: 'warning', t: T(`Мало места на ${v.letter}:`, `Low space on ${v.letter}:`), d: T(`Свободно ${bytes(v.free)} (${Math.round(p * 100)}%)`, `${bytes(v.free)} free (${Math.round(p * 100)}%)`), go: 'space' });
   }
   for (const pd of arr(d.disks)) {
-    if (pd.health && pd.health !== 'Healthy') f.push({ tone: 'critical', t: `Диск «${pd.name}» — ${pd.health}`, d: 'Windows сообщает о проблеме с диском. Сделайте резервную копию.' });
-    if (pd.temp && pd.temp >= 70) f.push({ tone: 'warning', t: `Горячий диск: ${pd.temp} °C`, d: pd.name });
-    if (pd.wear != null && pd.wear >= 80) f.push({ tone: 'serious', t: `Износ SSD ${pd.wear}%`, d: pd.name });
+    if (pd.health && pd.health !== 'Healthy') f.push({ tone: 'critical', t: T(`Диск «${pd.name}» — ${pd.health}`, `Disk "${pd.name}": ${pd.health}`), d: T('Windows сообщает о проблеме с диском. Сделайте резервную копию.', 'Windows reports a problem with the disk. Back up your data.') });
+    if (pd.temp && pd.temp >= 70) f.push({ tone: 'warning', t: T(`Горячий диск: ${pd.temp} °C`, `Hot disk: ${pd.temp} °C`), d: pd.name });
+    if (pd.wear != null && pd.wear >= 80) f.push({ tone: 'serious', t: T(`Износ SSD ${pd.wear}%`, `SSD wear ${pd.wear}%`), d: pd.name });
   }
   const c = d.counts || {};
-  if (c.crashes7d) f.push({ tone: 'serious', t: `Аварийные выключения: ${c.crashes7d} за неделю`, d: 'Зависания, синие экраны или пропадание питания', go: 'incidents' });
-  if (c.problemDevices) f.push({ tone: 'warning', t: countLabel(c.problemDevices, 'устройство с ошибкой', 'устройства с ошибками', 'устройств с ошибками'), d: 'Подробности — в диагностике', go: 'diag' });
+  if (c.crashes7d) f.push({ tone: 'serious', t: T(`Аварийные выключения: ${c.crashes7d} за неделю`, `Unexpected shutdowns: ${c.crashes7d} this week`), d: T('Зависания, синие экраны или пропадание питания', 'Freezes, blue screens or power loss'), go: 'incidents' });
+  if (c.problemDevices) f.push({ tone: 'warning', t: countLabel(c.problemDevices, ['устройство с ошибкой', 'устройства с ошибками', 'устройств с ошибками'], ['device with an error', 'devices with errors']), d: T('Подробности — в диагностике', 'Details in Diagnostics'), go: 'diag' });
   const st = arr(d.stability).at(-1);
-  if (st && st.v < 3) f.push({ tone: 'serious', t: `Низкий индекс стабильности: ${num(st.v, 1)} из 10`, d: 'Много сбоев за последние дни', go: 'incidents' });
-  else if (st && st.v < 6) f.push({ tone: 'warning', t: `Индекс стабильности ${num(st.v, 1)} из 10`, d: 'Были сбои приложений или системы', go: 'incidents' });
+  if (st && st.v < 3) f.push({ tone: 'serious', t: T(`Низкий индекс стабильности: ${num(st.v, 1)} из 10`, `Low stability index: ${num(st.v, 1)} of 10`), d: T('Много сбоев за последние дни', 'Many failures in recent days'), go: 'incidents' });
+  else if (st && st.v < 6) f.push({ tone: 'warning', t: T(`Индекс стабильности ${num(st.v, 1)} из 10`, `Stability index ${num(st.v, 1)} of 10`), d: T('Были сбои приложений или системы', 'There were app or system failures'), go: 'incidents' });
   const thirdAv = arr(d.av).some((a) => !/defender/i.test(a.name));
-  if (!d.defender?.rtp && !thirdAv) f.push({ tone: 'critical', t: 'Защита в реальном времени выключена', d: 'Microsoft Defender не защищает компьютер' });
-  if (d.defender?.sig && (Date.now() - new Date(d.defender.sig)) / 864e5 > 7) f.push({ tone: 'warning', t: 'Антивирусные базы устарели', d: `Обновлены ${date(d.defender.sig, false)}` });
-  if (c.ghostDevices > 40) f.push({ tone: 'info', t: `${c.ghostDevices} отключённых устройств в системе`, d: 'Остатки старого железа — можно убрать в «Очистке»', go: 'clean' });
+  if (!d.defender?.rtp && !thirdAv) f.push({ tone: 'critical', t: T('Защита в реальном времени выключена', 'Real-time protection is off'), d: T('Microsoft Defender не защищает компьютер', 'Microsoft Defender is not protecting this PC') });
+  if (d.defender?.sig && (Date.now() - new Date(d.defender.sig)) / 864e5 > 7) f.push({ tone: 'warning', t: T('Антивирусные базы устарели', 'Antivirus definitions are out of date'), d: T('Обновлены ', 'Updated ') + date(d.defender.sig, false) });
+  if (c.ghostDevices > 40) f.push({ tone: 'info', t: T(`${c.ghostDevices} отключённых устройств в системе`, `${c.ghostDevices} disconnected devices in the system`), d: T('Остатки старого железа — можно убрать в «Очистке»', 'Leftovers of old hardware, removable in Cleanup'), go: 'clean' });
   const up = (Date.now() - new Date(d.os.boot)) / 1000;
-  if (up > 7 * 86400) f.push({ tone: 'info', t: `Без перезагрузки ${duration(up)}`, d: 'Перезагрузка применит обновления и освободит память' });
-  if (d.battery?.health && d.battery.health < 70) f.push({ tone: 'warning', t: `Износ батареи: осталось ${d.battery.health}%`, d: `${d.battery.cycles ?? '?'} циклов` });
+  if (up > 7 * 86400) f.push({ tone: 'info', t: T(`Без перезагрузки ${duration(up)}`, `No restart for ${duration(up)}`), d: T('Перезагрузка применит обновления и освободит память', 'A restart applies updates and frees memory') });
+  if (d.battery?.health && d.battery.health < 70) f.push({ tone: 'warning', t: T(`Износ батареи: осталось ${d.battery.health}%`, `Battery wear: ${d.battery.health}% capacity left`), d: `${d.battery.cycles ?? '?'} ${T('циклов', 'cycles')}` });
   return f;
 }
 
@@ -58,86 +86,127 @@ function score(f) {
   const w = { critical: 30, serious: 16, warning: 7, info: 0 };
   const v = Math.max(5, 100 - f.reduce((a, x) => a + (w[x.tone] || 0), 0));
   const tone = v >= 85 ? 'good' : v >= 65 ? 'warning' : v >= 40 ? 'serious' : 'critical';
-  const verdict = { good: 'Компьютер в хорошем состоянии', warning: 'Есть пара замечаний', serious: 'Стоит обратить внимание', critical: 'Нужна помощь' }[tone];
+  const verdict = { good: T('Компьютер в хорошем состоянии', 'Your PC is in good shape'), warning: T('Есть пара замечаний', 'A couple of things to check'), serious: T('Стоит обратить внимание', 'Needs attention'), critical: T('Нужна помощь', 'Needs help') }[tone];
   return { v, tone, verdict };
 }
 
 function render() {
   clear(root).append(header());
-  if (!data) { root.append(h('div', { class: 'card' }, 'Не удалось получить данные.')); return; }
+  if (!data) { root.append(h('div', { class: 'card' }, T('Не удалось получить данные.', 'Could not get the data.'))); return; }
   const d = data;
   const f = findings(d);
   const sc = score(f);
   const glow = { good: 'rgba(10,172,35,.12)', warning: 'rgba(251,179,21,.10)', serious: 'rgba(241,138,89,.12)', critical: 'rgba(220,60,61,.14)' }[sc.tone];
 
   const hero = h('section', { class: 'card hero', style: { '--hero-glow': glow } },
-    ring(sc.v / 100, { size: 150, stroke: 12, tone: sc.tone, label: String(sc.v), sub: 'из 100' }),
+    ring(sc.v / 100, { size: 150, stroke: 12, tone: sc.tone, label: String(sc.v), sub: T('из 100', 'of 100') }),
     h('div', { class: 'hero-body' },
       h('h2', null, sc.verdict),
-      h('p', { class: 'verdict-sub' }, f.filter((x) => x.tone !== 'info').length ? 'Вот что удалось заметить:' : 'Серьёзных проблем не найдено. Несколько полезных наблюдений:'),
+      h('p', { class: 'verdict-sub' }, f.filter((x) => x.tone !== 'info').length ? T('Вот что удалось заметить:', 'Here is what I noticed:') : T('Серьёзных проблем не найдено. Несколько полезных наблюдений:', 'No serious problems found. A few useful notes:')),
       f.length ? h('div', { class: 'findings' }, f.slice(0, 8).map((x) => h('div', { class: `finding${x.go ? ' go' : ''}`, onclick: x.go ? () => ctx.go(x.go) : null },
         h('span', { class: `c-${x.tone === 'info' ? 'accent' : x.tone}` }, icon(toneIcon[x.tone])),
         h('div', { style: { minWidth: 0 } }, h('b', null, x.t), h('span', { class: 'd' }, x.d)))))
-        : h('div', { class: 'finding' }, h('span', { class: 'c-good' }, icon('check-circle')), h('div', null, h('b', null, 'Всё отлично'), h('span', { class: 'd' }, 'Диски, защита и стабильность в норме')))));
+        : h('div', { class: 'finding' }, h('span', { class: 'c-good' }, icon('check-circle')), h('div', null, h('b', null, T('Всё отлично', 'All good')), h('span', { class: 'd' }, T('Диски, защита и стабильность в норме', 'Disks, protection and stability are fine'))))));
 
-  const ramUsed = d.ram.total - d.ram.free;
-  const mods = arr(d.ram.modules);
-  const gpus = arr(d.gpus).filter((g) => !/virtual|remote|basic display|parsec|mirror/i.test(g.name));
-  const mainGpu = gpus.find((g) => g.res) || gpus[0] || arr(d.gpus)[0];
-  const uptime = (Date.now() - new Date(d.os.boot)) / 1000;
-  const expo = mods.length && mods[0].configured > mods[0].speed;
-
-  const tiles = h('div', { class: 'grid g-4' },
-    stat('cpu', 'Процессор', h('span', null, `${num(d.cpu.load ?? 0)}%`, h('small', null, 'загрузка')), d.cpu.name, meter((d.cpu.load || 0) / 100, (d.cpu.load || 0) > 85 ? 'warning' : 'accent')),
-    stat('memory', 'Память', h('span', null, bytes(ramUsed), h('small', null, `из ${bytes(d.ram.total)}`)), `${mods.length} × ${mods[0]?.gb ?? '?'} ГБ · ${mods[0]?.configured || mods[0]?.speed || '?'} МТ/с${expo ? ' · EXPO/XMP' : ''}`, meter(ramUsed / d.ram.total, ramUsed / d.ram.total > 0.9 ? 'warning' : 'accent')),
-    stat('gpu', 'Видеокарта', h('span', { class: 'ellipsis', style: { display: 'block', fontSize: '17px' } }, (mainGpu?.name || '—').replace(/NVIDIA GeForce |AMD Radeon /, '')), mainGpu ? `Драйвер ${mainGpu.driver}${mainGpu.res ? ` · ${mainGpu.res} @ ${mainGpu.hz} Гц` : ''}` : ''),
-    stat('clock', 'Работает без перезагрузки', h('span', null, duration(uptime)), `Включён ${date(d.os.boot)}`));
+  tilesEl = tiles(d);
 
   // volumes
-  const vols = card('Диски', { iconName: 'disk', sub: 'Свободное место на разделах', actions: btn('Анализ места', () => ctx.go('space'), { small: true, kind: 'ghost', iconName: 'chevron' }) },
+  const vols = card(T('Диски', 'Disks'), { iconName: 'disk', sub: T('Свободное место на разделах', 'Free space on volumes'), actions: btn(T('Анализ места', 'Disk space'), () => ctx.go('space'), { small: true, kind: 'ghost', iconName: 'chevron' }) },
     ...arr(d.volumes).map((v) => {
       const used = (v.size - v.free) / v.size;
       const tone = v.free / v.size < 0.1 ? 'critical' : v.free / v.size < 0.2 ? 'warning' : 'accent';
       return h('div', { class: 'vol' },
         h('div', { class: 'vol-letter' }, v.letter),
-        h('div', { class: 'vol-name' }, `${v.label || 'Локальный диск'} (${v.letter}:)`),
-        h('div', { class: 'vol-free' }, `${bytes(v.free)} свободно`),
+        h('div', { class: 'vol-name' }, `${v.label || T('Локальный диск', 'Local Disk')} (${v.letter}:)`),
+        h('div', { class: 'vol-free' }, `${bytes(v.free)} ${T('свободно', 'free')}`),
         h('div', { style: { gridColumn: '2 / 4' } }, meter(used, tone, { height: 8 })));
     }),
     h('div', { class: 'section-gap' }),
-    h('div', { class: 'stack', style: { gap: '8px' } }, arr(d.disks).map((pd) => h('div', { class: 'pdisk' },
+    (disksEl = disks(d)));
+
+  const stab = card(T('Стабильность системы', 'System stability'), { iconName: 'heart', sub: T('Индекс надёжности Windows (10 — без сбоев)', 'Windows reliability index (10 = no failures)'), actions: btn(T('Монитор', 'Monitor'), () => window.api.sys('reliability'), { small: true, kind: 'ghost', iconName: 'external' }) },
+    sparkline(arr(d.stability)));
+
+  const sys = card(T('Система', 'System'), { iconName: 'device' },
+    h('dl', { class: 'kv' },
+      kv(T('Материнская плата', 'Motherboard'), d.model.board || d.model.model),
+      kv('BIOS', `${d.model.bios} ${T('от', 'of')} ${date(d.model.biosDate, false)}`),
+      kv(T('Процессор', 'Processor'), `${d.cpu.name} · ${d.cpu.cores} ${T('ядер', 'cores')} / ${d.cpu.threads} ${T('потоков', 'threads')}`),
+      kv(T('Память', 'Memory'), arr(d.ram.modules).map((m) => `${m.slot}: ${m.vendor} ${m.part} ${m.gb} ${T('ГБ', 'GB')}`).join('\n') || '—'),
+      kv(T('Видео', 'Graphics'), arr(d.gpus).map((g) => g.name).join(', ')),
+      kv('Secure Boot', d.model.secureBoot ? T('Включён', 'On') : T('Выключен', 'Off')),
+      kv(T('Windows установлена', 'Windows installed'), date(d.os.installed, false)),
+      kv(T('Защита', 'Protection'), `${arr(d.av).map((a) => a.name).join(', ') || '—'}${d.defender?.sig ? ` · ${T('базы', 'definitions')} ${date(d.defender.sig, false)}` : ''}`),
+      d.battery && kv(T('Батарея', 'Battery'), `${d.battery.charge}% · ${T('здоровье', 'health')} ${d.battery.health ?? '?'}% · ${d.battery.cycles ?? '?'} ${T('циклов', 'cycles')}`)));
+  sys.querySelectorAll('dd').forEach((dd) => { dd.style.whiteSpace = 'pre-line'; });
+
+  root.append(h('div', { class: 'stack' }, hero, tilesEl, h('div', { class: 'grid g-2' }, vols, h('div', { class: 'stack' }, stab, sys))));
+}
+
+const LIVE_TIP = T('Обновляется каждые несколько секунд', 'Updates every few seconds');
+const liveDot = () => live && h('span', { class: 'live-dot', title: LIVE_TIP });
+const deg = (v) => (v == null ? '' : `${Math.round(v)} °C`);
+const rate = (b) => `${bytes(b || 0)}/${T('с', 's')}`;
+const hot = (t, warm, burn) => (t >= burn ? 'c-critical' : t >= warm ? 'c-warning' : null);
+
+// плитки: процессор, память, видеокарта, время работы; живые цифры поверх снимка overview.ps1
+function tiles(d) {
+  const L = live || {};
+  const ram = L.ram || d.ram;
+  const ramUsed = ram.total - ram.free;
+  const mods = arr(d.ram.modules);
+  const gpus = arr(d.gpus).filter((g) => !/virtual|remote|basic display|parsec|mirror/i.test(g.name));
+  const mainGpu = gpus.find((g) => g.res) || gpus[0] || arr(d.gpus)[0];
+  const uptime = (Date.now() - new Date(d.os.boot)) / 1000;
+  const expo = mods.length && mods[0].configured > mods[0].speed;
+  const cpuLoad = L.cpu?.load ?? d.cpu.load ?? 0;
+  const cpuTemp = L.cpu?.temp;
+  const g = L.gpu;
+  const gpuName = (g?.name || mainGpu?.name || '—').replace(/NVIDIA GeForce |AMD Radeon /, '');
+
+  const gpuTile = g && g.load != null
+    ? stat('gpu', [T('Видеокарта', 'Graphics'), liveDot()],
+        h('span', null, `${num(Math.round(g.load))}%`, h('small', null, T('загрузка', 'load')), g.temp != null && h('small', { class: hot(g.temp, 80, 88) }, ` · ${deg(g.temp)}`)),
+        [gpuName, g.vramTotal && `${T('видеопамять', 'VRAM')} ${bytes(g.vramUsed * 1048576)} ${T('из', 'of')} ${bytes(g.vramTotal * 1048576)}`, g.power && `${Math.round(g.power)} ${T('Вт', 'W')}`].filter(Boolean).join(' · '),
+        meter(g.load / 100, g.load > 95 ? 'warning' : 'accent'))
+    : stat('gpu', T('Видеокарта', 'Graphics'), h('span', { class: 'ellipsis', style: { display: 'block', fontSize: '17px' } }, gpuName), mainGpu ? `${T('Драйвер', 'Driver')} ${mainGpu.driver}${mainGpu.res ? ` · ${mainGpu.res} @ ${mainGpu.hz} ${T('Гц', 'Hz')}` : ''}` : '');
+
+  return h('div', { class: 'grid g-4' },
+    stat('cpu', [T('Процессор', 'Processor'), liveDot()],
+      h('span', null, `${num(cpuLoad)}%`, h('small', null, T('загрузка', 'load')), cpuTemp != null && h('small', { class: hot(cpuTemp, 85, 95) }, ` · ${deg(cpuTemp)}`)),
+      d.cpu.name, meter(cpuLoad / 100, cpuLoad > 85 ? 'warning' : 'accent'),
+      live && cpuTemp == null ? T('Температура процессора: Windows её не сообщает. Запустите LibreHardwareMonitor, и она появится здесь.', 'CPU temperature: Windows does not report it. Run LibreHardwareMonitor and it shows up here.') : null),
+    stat('memory', [T('Память', 'Memory'), liveDot()], h('span', null, bytes(ramUsed), h('small', null, `${T('из', 'of')} ${bytes(ram.total)}`)), `${mods.length} × ${mods[0]?.gb ?? '?'} ${T('ГБ', 'GB')} · ${mods[0]?.configured || mods[0]?.speed || '?'} ${T('МТ/с', 'MT/s')}${expo ? ' · EXPO/XMP' : ''}`, meter(ramUsed / ram.total, ramUsed / ram.total > 0.9 ? 'warning' : 'accent')),
+    gpuTile,
+    stat('clock', T('Работает без перезагрузки', 'Uptime'), h('span', null, duration(uptime)), `${T('Включён', 'Started')} ${date(d.os.boot)}`));
+}
+
+// физические диски: здоровье из снимка, температура и активность — живые
+function disks(d) {
+  return h('div', { class: 'stack', style: { gap: '8px' } }, arr(d.disks).map((pd) => {
+    const l = arr(live?.disks).find((x) => String(x.id) === String(pd.id));
+    const temp = l?.temp ?? pd.temp;
+    return h('div', { class: 'pdisk' },
       h('span', { class: pd.health === 'Healthy' ? 'c-good' : 'c-critical' }, icon(pd.health === 'Healthy' ? 'check-circle' : 'x-circle')),
       h('div', { style: { flex: 1, minWidth: 0 } },
         h('div', { class: 'ellipsis', style: { fontWeight: 600 } }, pd.name),
         h('div', { class: 'pdisk-meta' },
-          h('span', null, `${pd.media} · ${pd.bus} · ${num(pd.gb)} ГБ`),
-          pd.temp != null && h('span', null, `${pd.temp} °C`),
-          pd.wear != null && h('span', null, `износ ${pd.wear}%`),
-          pd.hours != null && h('span', null, `${num(pd.hours)} ч работы`),
-          pd.temp == null && !d.isAdmin && h('span', { class: 'dim' }, 'температура и износ — с правами админа'))),
-      badge(pd.health === 'Healthy' ? 'Исправен' : pd.health, pd.health === 'Healthy' ? 'good' : 'critical')))));
-
-  const stab = card('Стабильность системы', { iconName: 'heart', sub: 'Индекс надёжности Windows (10 — без сбоев)', actions: btn('Монитор', () => window.api.sys('reliability'), { small: true, kind: 'ghost', iconName: 'external' }) },
-    sparkline(arr(d.stability)));
-
-  const sys = card('Система', { iconName: 'device' },
-    h('dl', { class: 'kv' },
-      kv('Материнская плата', d.model.board || d.model.model),
-      kv('BIOS', `${d.model.bios} от ${date(d.model.biosDate, false)}`),
-      kv('Процессор', `${d.cpu.name} · ${d.cpu.cores} ядер / ${d.cpu.threads} потоков`),
-      kv('Память', mods.map((m) => `${m.slot}: ${m.vendor} ${m.part} ${m.gb} ГБ`).join('\n') || '—'),
-      kv('Видео', arr(d.gpus).map((g) => g.name).join(', ')),
-      kv('Secure Boot', d.model.secureBoot ? 'Включён' : 'Выключен'),
-      kv('Windows установлена', date(d.os.installed, false)),
-      kv('Защита', `${arr(d.av).map((a) => a.name).join(', ') || '—'}${d.defender?.sig ? ` · базы ${date(d.defender.sig, false)}` : ''}`),
-      d.battery && kv('Батарея', `${d.battery.charge}% · здоровье ${d.battery.health ?? '?'}% · ${d.battery.cycles ?? '?'} циклов`)));
-  sys.querySelectorAll('dd').forEach((dd) => { dd.style.whiteSpace = 'pre-line'; });
-
-  root.append(h('div', { class: 'stack' }, hero, tiles, h('div', { class: 'grid g-2' }, vols, h('div', { class: 'stack' }, stab, sys))));
+          h('span', null, `${pd.media} · ${pd.bus} · ${num(pd.gb)} ${T('ГБ', 'GB')}`),
+          temp != null && h('span', { class: temp >= 70 ? 'c-warning' : '' }, deg(temp)),
+          pd.wear != null && h('span', null, T(`износ ${pd.wear}%`, `wear ${pd.wear}%`)),
+          pd.hours != null && h('span', null, T(`${num(pd.hours)} ч работы`, `${num(pd.hours)} h powered on`)),
+          temp == null && !d.isAdmin && h('span', { class: 'dim' }, T('температура и износ — с правами админа', 'temperature and wear need admin rights'))),
+        l && h('div', { class: 'pdisk-meta', title: LIVE_TIP },
+          h('span', { class: 'live-dot' }),
+          h('span', null, T(`активность ${l.busy}%`, `active ${l.busy}%`)),
+          h('span', null, `${T('чтение', 'read')} ${rate(l.read)}`),
+          h('span', null, `${T('запись', 'write')} ${rate(l.write)}`))),
+      badge(pd.health === 'Healthy' ? T('Исправен', 'Healthy') : pd.health, pd.health === 'Healthy' ? 'good' : 'critical'));
+  }));
 }
 
-function stat(ic, label, value, sub, extra) {
-  return h('section', { class: 'card stat' },
+function stat(ic, label, value, sub, extra, hint) {
+  return h('section', { class: 'card stat', title: hint || null },
     h('div', { class: 'stat-top' }, h('span', { class: 'card-ic' }, icon(ic)), label),
     h('div', { class: 'stat-v' }, value),
     sub && h('div', { class: 'stat-sub', title: sub }, sub), extra);
@@ -145,7 +214,7 @@ function stat(ic, label, value, sub, extra) {
 const kv = (k, v) => [h('dt', null, k), h('dd', null, v)];
 
 function sparkline(pts) {
-  if (!pts.length) return h('div', { class: 'table-empty' }, 'Нет данных монитора стабильности');
+  if (!pts.length) return h('div', { class: 'table-empty' }, T('Нет данных монитора стабильности', 'No Reliability Monitor data'));
   const W = 520, H = 120, pl = 22, pr = 6, pt = 8, pb = 20;
   const x = (i) => pl + (i * (W - pl - pr)) / Math.max(1, pts.length - 1);
   const y = (v) => pt + (1 - v / 10) * (H - pt - pb);
@@ -166,7 +235,7 @@ function sparkline(pts) {
     const i = Math.max(0, Math.min(pts.length - 1, Math.round(((rx - pl) / (W - pl - pr)) * (pts.length - 1))));
     hl.setAttribute('x1', x(i)); hl.setAttribute('x2', x(i)); hl.setAttribute('visibility', 'visible');
     dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(pts[i].v)); dot.setAttribute('visibility', 'visible');
-    tip(e, `<b>${num(pts[i].v, 2)}</b> из 10<div class="tt-sub">${esc(date(pts[i].t))}</div>`);
+    tip(e, `<b>${num(pts[i].v, 2)}</b> ${T('из', 'of')} 10<div class="tt-sub">${esc(date(pts[i].t))}</div>`);
   });
   hit.addEventListener('mouseleave', (e) => { hl.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tip(e, null); });
   return svg;

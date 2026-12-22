@@ -1,3 +1,4 @@
+import { T } from './i18n.js';
 import { toast } from './ui.js';
 
 // Run a ps script, mark the page busy, return data (or null on failure/cancel)
@@ -8,7 +9,8 @@ export function run(ctx, pageId, script, args = [], onEvent) {
     if (r.cancelled) return null;
     if (!r.ok) {
       console.error(script, r);
-      toast(`Не удалось выполнить ${script}: ${(r.stderr || '').split('\n').find((l) => l.trim()) || 'код ' + r.code}`, 'critical', 7000);
+      const why = (r.stderr || '').split('\n').find((l) => l.trim()) || T('код ', 'exit code ') + r.code;
+      toast(T(`Не удалось выполнить ${script}: ${why}`, `${script} failed: ${why}`), 'critical', 7000);
       return null;
     }
     return r.data;

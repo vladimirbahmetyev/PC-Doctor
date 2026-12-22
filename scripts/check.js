@@ -43,10 +43,17 @@ const scripts = fs.readdirSync(path.join(root, 'ps')).filter((f) => f.endsWith('
   for (const s of scripts) {
     const args = s === 'timeline.ps1' ? ['-At', new Date().toISOString()] : s === 'space.ps1' ? ['-Path', 'C:\\'] : [];
     if (s === 'clean.ps1') continue; // reads a plan file; covered by npm run demo
+    if (s === 'live.ps1') { // runs until cancelled: expect a sample, then stop it
+      let sample = null;
+      const r = demo.run(s, [], (m) => { if (m.t === 'sample') sample = m.data; }, 'check');
+      demo.cancel('check'); await r;
+      if (!sample?.cpu || !sample?.ram) fail('demo/data.js: no sample for live.ps1');
+      continue;
+    }
     const r = await demo.run(s, args, () => {});
     if (!r.ok || !r.data) fail(`demo/data.js: no result for ${s}`);
   }
-  console.log(`demo: ${scripts.length - 1} scripts`);
+  console.log(`demo: ${scripts.length - 1} scripts`); // all but clean.ps1
   if (failed) { console.error(`${failed} check(s) failed`); process.exit(1); }
   console.log('OK');
 })();

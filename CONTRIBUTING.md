@@ -8,7 +8,7 @@
 | [src/updater.js](src/updater.js) | auto-update from GitHub Releases (electron-updater) |
 | [src/preload.js](src/preload.js) | `window.api`, the only bridge between the UI and the main process |
 | [src/renderer/](src/renderer/) | UI: plain ES modules and CSS, no bundler; one file per section in `js/pages/` |
-| [src/renderer/js/knowledge.js](src/renderer/js/knowledge.js) | stop codes, event log hints, device classes (Russian explanations) |
+| [src/renderer/js/knowledge.js](src/renderer/js/knowledge.js) | stop codes, event log hints, device classes (explanations in both languages) |
 | [ps/](ps/) | the backend: one script per scan or action, shared helpers in `common.ps1` |
 | [demo/data.js](demo/data.js) | made-up results for every script (`npm run demo`, screenshots, checks) |
 | [build/](build/) | icon and its generator |
@@ -59,7 +59,7 @@ The exe asks for admin rights at start (`requestedExecutionLevel: requireAdminis
 npm run shots
 ```
 
-Opens the app on demo data, clicks through the sections and writes `docs/*.png`
+Opens the app on demo data in English (`PCDOC_LANG=en`), clicks through the sections and writes `docs/*.png`
 ([scripts/shots.js](scripts/shots.js)). Regenerate them in the same commit as a visible UI
 change. Never commit screenshots of real scans: they show the machine, user name and programs.
 

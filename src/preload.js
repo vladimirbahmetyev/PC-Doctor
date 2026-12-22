@@ -5,6 +5,7 @@ ipcRenderer.on('ps:event', (_e, msg) => { const fn = listeners.get(msg.jobId); i
 
 let seq = 0;
 contextBridge.exposeInMainWorld('api', {
+  lang: ipcRenderer.sendSync('app:lang'), // { lang: 'ru' | 'en', locale }
   // run(script, args, onEvent) -> { promise, cancel }
   run(script, args = [], onEvent) {
     const jobId = `j${Date.now()}_${++seq}`;
@@ -14,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   info: () => ipcRenderer.invoke('app:info'),
   relaunchAdmin: () => ipcRenderer.invoke('app:relaunchAdmin'),
+  quit: () => ipcRenderer.invoke('app:quit'),
   writeTemp: (name, content) => ipcRenderer.invoke('app:writeTemp', { name, content }),
   saveReport: (defaultName, content) => ipcRenderer.invoke('app:saveReport', { defaultName, content }),
   histGet: () => ipcRenderer.invoke('hist:get'),

@@ -10,8 +10,8 @@ except that builds go to GitHub Releases (the installer is ~120 MB, over GitHub'
 This app runs on the author's own PC with admin rights.
 
 - Never run `clean.ps1`, `program-action.ps1` or `windbg.ps1 -Install` to test a change, and
-  never click **Начать очистку** / **Удалить** in a running app, unless the user asks for that
-  exact run. Test with `npm run demo` and the read-only scripts.
+  never click **Start cleanup** / **Uninstall** (**Начать очистку** / **Удалить**) in a running
+  app, unless the user asks for that exact run. Test with `npm run demo` and the read-only scripts.
 - Read-only scripts must stay read-only. Anything that changes the system goes through the UI
   with a confirmation, and backs up first where it can (`.reg` export, Recycle Bin, restore point).
 
@@ -58,8 +58,7 @@ Co-Authored-By: ...
   Order: what it is, Download, Install, Usage, How it works, Privacy, Development.
   Build, check, screenshot and release steps live in CONTRIBUTING.md, not in the README.
 - No marketing words, no emoji, no restating the obvious. Prefer a short list or table to prose.
-- Name buttons by their Russian UI label in bold: **Начать очистку**; add an English gloss in
-  parentheses the first time a section is named.
+- Name buttons and sections by their English UI label in bold: **Start cleanup**.
 - Download links point at `releases/latest/download/<file>`: keep the artifact names
   (`PC-Doctor-Setup.exe`, `PC-Doctor-Portable.exe`) stable in `package.json`.
 - Screenshots in `docs/` come from `npm run shots` (demo data, never a real scan); regenerate
@@ -68,8 +67,12 @@ Co-Authored-By: ...
 
 ## Language
 
-- The app UI is Russian only for now. User-facing strings live in the page modules and
-  `knowledge.js`; there is no i18n layer yet.
+- The app UI is Russian and English, picked from the Windows display language
+  (`PCDOC_LANG=ru|en` overrides it). Every user-facing string is a pair `T('рус', 'eng')`
+  from [i18n.js](src/renderer/js/i18n.js), in the page modules and `knowledge.js`; counts use
+  `plural(n, [ru×3], [en×2])`, dates and numbers use `LOCALE`. Never add a string in one
+  language only.
+- Docs (README, CONTRIBUTING, skills) and commits are English.
 - Code comments: Russian or English. Files in `ps/` stay ASCII-only, so comments and strings
   there are English (the UI translates what it shows).
 

@@ -26,7 +26,8 @@ Data flows one way: `ps/<name>.ps1` -> JSON result -> `src/renderer/js/pages/<se
      timing and the `result` line. Never run `clean.ps1` or `program-action.ps1` for this.
 
 3. UI (`src/renderer/js/pages/`): build with the helpers in `ui.js` (`card`, `table`, `badge`,
-   `meter`, `empty`, ...); all text in Russian. Severity uses the status tones
+   `meter`, `empty`, ...); every string as `T('рус', 'eng')`
+   from `i18n.js` (counts: `plural`, dates: `LOCALE`). Severity uses the status tones
    good / warning / serious / critical, always with an icon and a label. If it is worth
    attention, add a finding to the section summary (`issues()` in `diag.js`, `findings()` in
    `overview.js`) with a link to the tab that explains it. Explanations of codes and event IDs

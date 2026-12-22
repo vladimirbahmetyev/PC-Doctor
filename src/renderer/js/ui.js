@@ -1,4 +1,7 @@
 import { icon } from './icons.js';
+import { T, LOCALE, plural } from './i18n.js';
+
+export { plural };
 
 // ---------- tiny DOM helper ----------
 export function h(tag, props, ...kids) {
@@ -33,12 +36,12 @@ export function s(tag, attrs = {}, ...kids) {
 export const clear = (el) => { while (el.firstChild) el.firstChild.remove(); return el; };
 
 // ---------- formatting ----------
-const nf1 = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-const nf0 = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
-export const num = (n, d = 0) => (d ? new Intl.NumberFormat('ru-RU', { maximumFractionDigits: d }) : nf0).format(n ?? 0);
+const nf1 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+const nf0 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+export const num = (n, d = 0) => (d ? new Intl.NumberFormat(LOCALE, { maximumFractionDigits: d }) : nf0).format(n ?? 0);
 export function bytes(b) {
   if (b == null || isNaN(b)) return '—';
-  const u = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  const u = T(['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'], ['B', 'KB', 'MB', 'GB', 'TB']);
   let i = 0; let v = Math.abs(b);
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return `${v >= 100 || i === 0 ? nf0.format(v) : nf1.format(v)} ${u[i]}`;
@@ -48,31 +51,25 @@ export function date(iso, withTime = true) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (isNaN(d)) return clean(iso);
-  return d.toLocaleString('ru-RU', withTime ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return d.toLocaleString(LOCALE, withTime ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 export function ago(iso) {
   if (!iso) return '';
   const diff = (Date.now() - new Date(iso)) / 1000;
-  if (diff < 60) return 'только что';
-  if (diff < 3600) return `${Math.round(diff / 60)} мин назад`;
-  if (diff < 86400) return `${Math.round(diff / 3600)} ч назад`;
+  if (diff < 60) return T('только что', 'just now');
+  if (diff < 3600) return T(`${Math.round(diff / 60)} мин назад`, `${Math.round(diff / 60)} min ago`);
+  if (diff < 86400) return T(`${Math.round(diff / 3600)} ч назад`, `${Math.round(diff / 3600)} h ago`);
   const d = Math.round(diff / 86400);
-  return `${d} ${plural(d, 'день', 'дня', 'дней')} назад`;
+  return T(`${d} ${plural(d, ['день', 'дня', 'дней'])} назад`, `${d} ${plural(d, null, ['day', 'days'])} ago`);
 }
 export function duration(sec) {
   const d = Math.floor(sec / 86400), hh = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
-  if (d) return `${d} д ${hh} ч`;
-  if (hh) return `${hh} ч ${m} мин`;
-  return `${m} мин`;
+  if (d) return T(`${d} д ${hh} ч`, `${d} d ${hh} h`);
+  if (hh) return T(`${hh} ч ${m} мин`, `${hh} h ${m} min`);
+  return T(`${m} мин`, `${m} min`);
 }
-export function plural(n, one, few, many) {
-  const a = Math.abs(n) % 100, b = a % 10;
-  if (a > 10 && a < 20) return many;
-  if (b > 1 && b < 5) return few;
-  if (b === 1) return one;
-  return many;
-}
-export const countLabel = (n, one, few, many) => `${num(n)} ${plural(n, one, few, many)}`;
+// countLabel(3, ['файл', 'файла', 'файлов'], ['file', 'files']) -> «3 файла» / «3 files»
+export const countLabel = (n, ru, en) => `${num(n)} ${plural(n, ru, en)}`;
 export const arr = (x) => (Array.isArray(x) ? x : x == null ? [] : [x]);
 
 // ---------- components ----------
@@ -119,12 +116,12 @@ export function empty(text, iconName = 'sparkle', extra) {
   return h('div', { class: 'empty' }, h('div', { class: 'empty-ic' }, icon(iconName)), h('p', null, text), extra);
 }
 
-export function loader(text = 'Загрузка…') {
+export function loader(text = T('Загрузка…', 'Loading…')) {
   return h('div', { class: 'loader' }, h('div', { class: 'spinner' }), h('span', null, text));
 }
 
 export function progressBlock() {
-  const label = h('span', { class: 'prog-label' }, 'Запуск…');
+  const label = h('span', { class: 'prog-label' }, T('Запуск…', 'Starting…'));
   const pct = h('span', { class: 'prog-pct' }, '');
   const fill = h('div', { class: 'meter-fill fill-accent' });
   const el = h('div', { class: 'progress-block' }, h('div', { class: 'prog-row' }, h('div', { class: 'spinner sm' }), label, pct), h('div', { class: 'meter indeterminate', style: { height: '4px' } }, fill));
@@ -137,7 +134,7 @@ export function progressBlock() {
   };
 }
 
-export function table(cols, rows, { empty: emptyText = 'Нет данных', maxHeight, rowClass, onRow } = {}) {
+export function table(cols, rows, { empty: emptyText = T('Нет данных', 'No data'), maxHeight, rowClass, onRow } = {}) {
   if (!rows.length) return h('div', { class: 'table-empty' }, emptyText);
   const thead = h('thead', null, h('tr', null, cols.map((c) => h('th', { class: c.cls, style: c.width ? { width: c.width } : null }, c.label))));
   const tbody = h('tbody', null, rows.map((r) => h('tr', { class: rowClass ? rowClass(r) : '', onclick: onRow ? () => onRow(r) : null }, cols.map((c) => {
@@ -178,20 +175,20 @@ export function modal(title, body, { actions = [], wide, onClose } = {}) {
   const close = () => { back.classList.add('out'); setTimeout(() => back.remove(), 200); onClose && onClose(); };
   const back = h('div', { class: 'modal-back', onmousedown: (e) => { if (e.target === back) close(); } },
     h('div', { class: `modal${wide ? ' wide' : ''}` },
-      h('header', { class: 'modal-h' }, h('h3', null, title), h('button', { class: 'icon-btn', onclick: close, title: 'Закрыть' }, icon('x'))),
+      h('header', { class: 'modal-h' }, h('h3', null, title), h('button', { class: 'icon-btn', onclick: close, title: T('Закрыть', 'Close') }, icon('x'))),
       h('div', { class: 'modal-b' }, body),
       actions.length ? h('footer', { class: 'modal-f' }, actions.map((a) => btn(a.label, () => a.onClick(close), { kind: a.kind || 'secondary', iconName: a.icon }))) : null));
   root.append(back);
   return { close, el: back };
 }
 
-export function confirm(title, text, { ok = 'Продолжить', kind = 'primary', danger } = {}) {
+export function confirm(title, text, { ok = T('Продолжить', 'Continue'), kind = 'primary', danger } = {}) {
   return new Promise((resolve) => {
     let done = false;
     modal(title, h('div', { class: 'confirm-text' }, text), {
       onClose: () => { if (!done) resolve(false); },
       actions: [
-        { label: 'Отмена', onClick: (c) => { done = true; resolve(false); c(); } },
+        { label: T('Отмена', 'Cancel'), onClick: (c) => { done = true; resolve(false); c(); } },
         { label: ok, kind: danger ? 'danger' : kind, onClick: (c) => { done = true; resolve(true); c(); } },
       ],
     });

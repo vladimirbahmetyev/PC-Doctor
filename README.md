@@ -36,16 +36,21 @@ and the cleanup need them.
 
 ## Usage
 
-The UI is in Russian. Sections, top to bottom in the sidebar:
+The UI is in English or Russian, following the Windows display language. Sections, top to
+bottom in the sidebar:
 
 | Section | What it shows or does |
 |---|---|
-| **Обзор** (Overview) | Health score 0–100 with findings, CPU, memory, GPU, uptime, free space, disk health, Windows reliability index for 30 days |
-| **Диагностика** (Diagnostics) | Event log errors for 30 days, grouped and explained (real problems vs. routine Windows noise), problem devices, drivers, services, startup, scheduled tasks, PATH, updates. **Сохранить отчёт** saves a text report |
-| **Сбои и зависания** (Crashes) | Unexpected shutdowns, blue screens and GPU driver hangs for 90 days, with the stop code explained. **Что было до** shows the event log before the crash; **WinDbg** analyzes the dump (offers to install WinDbg) |
-| **Место на диске** (Disk space) | Folder sizes with drill-down for a drive, the user folder, AppData or any path; installed games (Steam, Epic, launcher folders) |
-| **Программы** (Programs) | Search and uninstall; broken entries whose folder or uninstaller is gone, removable with a `.reg` backup |
-| **Очистка** (Cleanup) | Analysis first, then pick the items: unused devices and drivers, dead scheduled tasks, stale antivirus entries, temp files, update cache, dumps, DISM and SFC |
+| **Overview** | Health score 0–100 with findings; CPU, memory and GPU load, GPU temperature, disk activity and temperature, refreshed every few seconds; free space, disk health, Windows reliability index for 30 days |
+| **Diagnostics** | Event log errors for 30 days, grouped and explained (real problems vs. routine Windows noise), problem devices, drivers, services, startup, scheduled tasks, PATH, updates. **Save report** saves a text report |
+| **Crashes** | Unexpected shutdowns, blue screens and GPU driver hangs for 90 days, with the stop code explained. **What happened before** shows the event log before the crash; **WinDbg** analyzes the dump (offers to install WinDbg) |
+| **Disk space** | Folder sizes with drill-down for a drive, the user folder, AppData or any path; installed games (Steam, Epic, launcher folders) |
+| **Programs** | Search and uninstall; broken entries whose folder or uninstaller is gone, removable with a `.reg` backup |
+| **Cleanup** | Analysis first, then pick the items: unused devices and drivers, dead scheduled tasks, stale antivirus entries, temp files, update cache, dumps, DISM and SFC |
+
+The window's close button hides PC Doctor to the tray, so a running check or cleanup is not
+cut off by accident. Quit from the tray icon menu or **Exit** at the bottom of the sidebar;
+starting it again brings back the open window.
 
 Everything that changes the system asks for confirmation first. The cleanup creates a
 restore point before it starts (on by default).
@@ -64,15 +69,20 @@ restore point before it starts (on by default).
   [ps/](ps/) (Windows PowerShell 5.1, built into Windows). Each script prints JSON lines
   (progress, log, result); the UI only renders them.
 - Read-only scripts (`overview`, `diag`, `incidents`, `space`, `programs`, `clean-scan`, ...)
-  change nothing. Only `clean.ps1` and `program-action.ps1` change the system, and only with
+  change nothing. `live` samples load and temperatures every ~3 s, only while **Overview** is
+  open and the window is visible. Only `clean.ps1` and `program-action.ps1` change the system, and only with
   the items you confirmed.
+- Temperatures: NVIDIA GPU through `nvidia-smi` (installed with the driver), disks through
+  Windows storage counters (admin rights). Windows has no standard source for the CPU
+  temperature; it appears when [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
+  is running. Other GPUs show load only.
 - Stop codes and event log messages are explained from a built-in table
   ([knowledge.js](src/renderer/js/knowledge.js)), not an online service.
 - Removed registry entries are exported to `%LOCALAPPDATA%\PC Doctor\backups` first; a
   removed program folder goes to the Recycle Bin.
 - Updates: the installed app checks GitHub Releases at start and once a day, downloads a newer
-  version in the background and installs it on exit, or at once with **Перезапустить и
-  обновить**. Turn it off in **О программе** (click the version at the bottom of the sidebar).
+  version in the background and installs it on exit, or at once with **Restart and update**. Turn it off in **About** (click
+  the version at the bottom of the sidebar).
 
 ## Privacy
 
@@ -80,7 +90,7 @@ PC Doctor collects no data and has no telemetry. Scan results stay on the PC
 (`%AppData%\PC Doctor`). Network requests:
 
 - the update check: `latest.yml` and, if there is a newer version, the installer from GitHub
-  (turn off with **Обновлять автоматически**);
+  (turn off with **Update automatically** in **About**);
 - only when you click **WinDbg**: `winget install Microsoft.WinDbg` if it is missing, and debug
   symbols from the Microsoft symbol server for the dump being analyzed.
 

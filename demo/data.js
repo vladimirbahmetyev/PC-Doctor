@@ -270,7 +270,31 @@ const DATA = {
   'program-action.ps1': () => ({ ok: true, backup: null, stillInstalled: false }),
 };
 
-async function run(script, args, emit) {
+// ---------- live.ps1: показания каждые 2 с, пока не отменят ----------
+const liveJobs = new Set();
+function cancel(jobId) { liveJobs.delete(jobId); }
+async function live(emit, jobId) {
+  liveJobs.add(jobId);
+  const walk = (v, lo, hi, step) => Math.max(lo, Math.min(hi, v + (Math.random() - 0.5) * step));
+  let cpu = 14, gpu = 38, gt = 52, ram = 12.6, ct = 48;
+  const disks = overview().disks;
+  while (liveJobs.has(jobId)) {
+    cpu = walk(cpu, 3, 60, 14); gpu = walk(gpu, 5, 99, 20); gt = walk(gt, 40, 72, 3); ram = walk(ram, 11, 15, 0.4); ct = walk(ct, 38, 70, 4);
+    emit({ t: 'sample', data: {
+      time: new Date().toISOString(),
+      cpu: { load: Math.round(cpu), temp: Math.round(ct) },
+      ram: { total: 32 * GB, free: (32 - ram) * GB },
+      gpu: { name: 'NVIDIA GeForce RTX 4070', load: Math.round(gpu), temp: gt, vramUsed: 3100 + gpu * 40, vramTotal: 12282, power: 40 + gpu * 1.6, fan: 30 },
+      disks: disks.map((d, i) => ({ id: d.id, busy: Math.round(Math.random() * (i ? 4 : 12)), read: Math.random() * 4e6, write: Math.random() * 2e6, temp: d.temp })),
+      sensors: true,
+    } });
+    await sleep(2000);
+  }
+  return { ok: false, code: 1, data: null, stderr: '', cancelled: true };
+}
+
+async function run(script, args, emit, jobId = String(Math.random())) {
+  if (script === 'live.ps1') return live(emit, jobId);
   const steps = PROGRESS[script] || [];
   for (let i = 0; i < steps.length; i++) { emit({ t: 'progress', step: steps[i], i: i + 1, n: steps.length }); await sleep(60); }
   await sleep(250);
@@ -280,4 +304,4 @@ async function run(script, args, emit) {
   return { ok: true, code: 0, data: fn(args), stderr: '', cancelled: false };
 }
 
-module.exports = { run };
+module.exports = { run, cancel };
