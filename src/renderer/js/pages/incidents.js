@@ -3,6 +3,7 @@ import { h, s, card, btn, badge, table, clear, loader, date, num, arr, modal, ti
 import { icon } from '../icons.js';
 import { run } from '../run.js';
 import { bugcheck, LIVE_FOLDERS } from '../knowledge.js';
+import { groupCrashes, isManual, setManual } from '../crashes.js';
 
 let root, ctx, data = null, loading = false;
 
@@ -27,23 +28,14 @@ function header() {
 
 // merge events of one crash (41 + 6008 + 1001 within a few minutes) into one incident
 function buildIncidents(d) {
-  const ev = arr(d.events).map((e) => ({ ...e, ts: new Date(e.time).getTime() })).sort((a, b) => b.ts - a.ts);
-  const out = [];
-  for (const e of ev) {
-    let inc = out.find((x) => Math.abs(x.ts - e.ts) < 10 * 60 * 1000);
-    if (!inc) { inc = { ts: e.ts, time: e.time, events: [] }; out.push(inc); }
-    inc.events.push(e);
-  }
+  const out = groupCrashes(d.events);
   for (const inc of out) {
-    const bc = inc.events.find((e) => e.kind === 'bugcheck');
     const kp = inc.events.find((e) => e.kind === 'kp41');
     const un = inc.events.find((e) => e.kind === 'unexpected');
-    const code = bc?.bugcheck || (kp && kp.bugcheck !== '0x0' ? kp.bugcheck : null);
-    inc.code = code;
-    inc.kind = code ? 'bsod' : 'hard';
     inc.downAt = un?.downAt ? clean(un.downAt) : null;
     inc.powerButton = kp?.powerButton;
     inc.sleep = kp?.sleep;
+    inc.manual = inc.kind === 'hard' && isManual(ctx, inc.ts);
   }
   // live kernel dumps (GPU hangs without reboot)
   for (const dm of arr(d.dumps).filter((x) => x.kind === 'live')) {
@@ -67,7 +59,7 @@ function render() {
   if (!data.isAdmin) {
     root.append(h('div', { class: 'banner tone-warning' }, icon('admin'), h('div', null, h('div', { class: 'b-t' }, T('Коды ошибок из дампов не видны', 'Stop codes from dumps are hidden')), h('div', { class: 'b-d' }, T('Чтение дампов памяти и разбор через WinDbg требуют прав администратора.', 'Reading memory dumps and WinDbg analysis need administrator rights.'))), btn(T('Перезапустить от админа', 'Restart as admin'), ctx.relaunch, { kind: 'primary', small: true, iconName: 'shield' })));
   }
-  const n = (k) => incs.filter((x) => x.kind === k).length;
+  const n = (k) => incs.filter((x) => x.kind === k && !x.manual).length;
   root.append(h('div', { class: 'grid g-4', style: { marginBottom: '16px' } },
     statTile(T('Синие экраны', 'Blue screens'), n('bsod'), 'critical'), statTile(T('Аварийные выключения', 'Unexpected shutdowns'), n('hard'), 'serious'),
     statTile(T('Зависания видео/драйверов', 'GPU and driver hangs'), n('live'), 'warning'), statTile(T('Зависания программ (30 д)', 'App hangs (30 d)'), arr(data.hangs).length, 'neutral')));
@@ -105,23 +97,28 @@ function incRow(inc) {
   else if (bc) desc = `${bc.code} ${bc.name}. ${bc.text}`;
   else desc = bugcheck('0x0').text;
   const d = new Date(inc.time);
-  return h('div', { class: 'inc' },
+  return h('div', { class: `inc${inc.manual ? ' manual' : ''}` },
     h('div', { class: 'inc-date' }, h('b', null, d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' })), d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })),
     h('div', null,
       h('div', { class: 'inc-t' }, h('span', { class: `c-${k.tone}` }, icon(k.icon)), title, bc && badge(bc.code, k.tone),
-        inc.powerButton ? badge(T('нажата кнопка питания', 'power button pressed'), 'neutral') : null, inc.sleep ? badge(T('во время сна', 'during sleep'), 'neutral') : null),
+        inc.powerButton ? badge(T('нажата кнопка питания', 'power button pressed'), 'neutral') : null, inc.sleep ? badge(T('во время сна', 'during sleep'), 'neutral') : null,
+        inc.manual ? badge(T('выключили вручную', 'turned off on purpose'), 'neutral') : null),
       h('div', { class: 'inc-d' }, desc),
-      inc.downAt && h('div', { class: 'inc-d dim' }, T(`Система перестала отвечать примерно в ${inc.downAt}`, `The system stopped responding at about ${inc.downAt}`))),
+      inc.downAt && h('div', { class: 'inc-d dim' }, T(`Система перестала отвечать примерно в ${inc.downAt}`, `The system stopped responding at about ${inc.downAt}`)),
+      inc.manual && h('div', { class: 'inc-d dim' }, T('Не учитывается в оценке и счётчиках.', 'Not counted in the score or the counters.'))),
     h('div', { class: 'row' },
       inc.dump && data.isAdmin && btn('WinDbg', () => analyze(inc.dump), { small: true, iconName: 'bug' }),
-      btn(T('Что было до', 'What happened before'), () => showTimeline(inc.time, title), { small: true, iconName: 'clock' })));
+      btn(T('Что было до', 'What happened before'), () => showTimeline(inc.time, title), { small: true, iconName: 'clock' }),
+      inc.kind === 'hard' && (inc.manual
+        ? btn(T('Вернуть', 'Undo'), () => { setManual(ctx, inc, false); render(); }, { small: true, kind: 'ghost', iconName: 'restore' })
+        : btn(T('Это я выключил ПК', 'I turned it off'), () => { setManual(ctx, inc, true); render(); }, { small: true, kind: 'ghost', iconName: 'power', title: T('Например, удержали кнопку питания или выдернули шнур. Сбой перестанет учитываться в оценке.', 'For example, you held the power button or pulled the plug. It stops counting in the score.') }))));
 }
 
 
 function strip(incs) {
   const W = 1000, H = 86, days = 90, top = 6, cell = (W - 10) / days;
   const now = new Date(); now.setHours(23, 59, 59, 999);
-  const tones = { bsod: '#dc3c3d', hard: '#f18a59', live: '#fbb315' };
+  const tones = { bsod: '#dc3c3d', hard: '#f18a59', live: '#fbb315', manual: '#6b6f78' };
   const svg = s('svg', { class: 'strip', viewBox: `0 0 ${W} ${H}` });
   const byDay = {};
   for (const i of incs) { const di = Math.floor((now - i.ts) / 864e5); if (di < days) (byDay[di] ||= []).push(i); }
@@ -130,14 +127,15 @@ function strip(incs) {
     const list = byDay[d] || [];
     const g = s('g');
     g.append(s('rect', { class: 'day', x: x + 1, y: top, width: cell - 2, height: 48, rx: 3 }));
-    list.slice(0, 4).forEach((inc, j) => g.append(s('rect', { x: x + 1, y: top + 48 - (j + 1) * 12 + 1, width: cell - 2, height: 10, rx: 2.5, fill: tones[inc.kind] })));
+    list.slice(0, 4).forEach((inc, j) => g.append(s('rect', { x: x + 1, y: top + 48 - (j + 1) * 12 + 1, width: cell - 2, height: 10, rx: 2.5, fill: tones[inc.manual ? 'manual' : inc.kind] })));
     const day = new Date(now - d * 864e5);
-    g.addEventListener('mousemove', (e) => tip(e, `<b>${esc(day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' }))}</b><div class="tt-sub">${list.length ? list.map((i) => esc(KIND[i.kind].label + (i.code ? ' ' + i.code : '') + ' · ' + new Date(i.time).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }))).join('<br>') : T('Без происшествий', 'No incidents')}</div>`));
+    g.addEventListener('mousemove', (e) => tip(e, `<b>${esc(day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' }))}</b><div class="tt-sub">${list.length ? list.map((i) => esc((i.manual ? T('Выключен вручную', 'Turned off on purpose') : KIND[i.kind].label) + (i.code ? ' ' + i.code : '') + ' · ' + new Date(i.time).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }))).join('<br>') : T('Без происшествий', 'No incidents')}</div>`));
     g.addEventListener('mouseleave', (e) => tip(e, null));
     svg.append(g);
     if (day.getDate() === 1 || d === days - 1) svg.append(s('text', { class: 'ax', x: x + 1, y: 72 }, day.toLocaleDateString(LOCALE, { month: 'short' })));
   }
-  return h('div', null, svg, h('div', { class: 'legend' }, Object.entries(KIND).map(([k, v]) => h('span', null, h('i', { style: { background: tones[k] } }), v.label))));
+  const legend = [...Object.entries(KIND).map(([k, v]) => [k, v.label]), ['manual', T('Выключен вручную', 'Turned off on purpose')]];
+  return h('div', null, svg, h('div', { class: 'legend' }, legend.map(([k, label]) => h('span', null, h('i', { style: { background: tones[k] } }), label))));
 }
 
 // ---------- timeline modal ----------

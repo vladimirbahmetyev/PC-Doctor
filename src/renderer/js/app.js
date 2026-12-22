@@ -1,5 +1,5 @@
 import { T, LANG } from './i18n.js';
-import { h, btn, toast } from './ui.js';
+import { h, btn, toast, tip } from './ui.js';
 import { icon } from './icons.js';
 import { mountUpdates } from './update.js';
 import overview from './pages/overview.js';
@@ -51,6 +51,7 @@ function go(id, opts) {
     main.append(views[id]);
     p.mount(views[id], ctx);
   }
+  tip(null, null); // подсказка от прошлой страницы не должна висеть поверх новой
   const prev = pages.find((x) => x.id === current);
   if (prev && prev.id !== id && prev.hide) prev.hide();
   for (const [k, v] of Object.entries(views)) v.hidden = k !== id;

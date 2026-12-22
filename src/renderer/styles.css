@@ -310,6 +310,9 @@ main { overflow-y: auto; overflow-x: hidden; padding: 6px 28px 40px 12px; z-inde
 .inc-date b { display: block; color: var(--text); font-size: 14px; font-weight: 600; }
 .inc-t { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .inc-d { color: var(--text-2); font-size: 12.5px; margin-top: 4px; max-width: 760px; }
+.inc > .row { flex-wrap: wrap; justify-content: flex-end; max-width: 340px; }
+.inc.manual .inc-date, .inc.manual .inc-t, .inc.manual .inc-d { opacity: .55; }
+.inc.manual .inc-t .c-serious { color: var(--text-3); }
 .tl { display: flex; flex-direction: column; }
 .tl-row { display: grid; grid-template-columns: 70px 14px 1fr; gap: 10px; padding: 6px 0; }
 .tl-time { color: var(--text-3); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; padding-top: 1px; }
@@ -403,6 +406,14 @@ main { overflow-y: auto; overflow-x: hidden; padding: 6px 28px 40px 12px; z-inde
 .tooltip { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 60; background: #26282f; border: 1px solid var(--border-2); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 8px 24px rgba(0,0,0,.4); opacity: 0; transition: opacity .12s; max-width: 380px; }
 .tooltip b { font-weight: 600; }
 .tooltip .tt-sub { color: var(--text-2); }
+.tooltip .tt-rows { display: grid; gap: 4px; margin: 8px 0; }
+.tooltip .tt-row { display: grid; grid-template-columns: 34px 1fr; gap: 6px; }
+.tooltip .tt-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.tooltip .tt-total { border-top: 1px solid var(--border-2); padding-top: 6px; margin-bottom: 4px; font-weight: 600; }
+.verdict-h { display: flex; align-items: center; gap: 8px; }
+.score-i { display: inline-flex; color: var(--text-3); cursor: help; }
+.score-i:hover, .score-i:focus { color: var(--text); outline: none; }
+.score-i svg { width: 16px; height: 16px; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .section-gap { height: 16px; }

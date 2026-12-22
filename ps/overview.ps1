@@ -42,9 +42,13 @@ $stab = @(Get-CimInstance Win32_ReliabilityStabilityMetrics | Sort-Object TimeGe
 $mp = Get-MpComputerStatus
 $av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { @{ name = $_.displayName; state = $_.productState } })
 $problem = @(Get-PnpDevice -PresentOnly | Where-Object { $_.Status -ne 'OK' -and $_.Status -ne 'Unknown' }).Count
-$ghost = @(Get-PnpDevice | Where-Object { -not $_.Present }).Count
 $since = (Get-Date).AddDays(-7)
-$crit = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41, 6008, 1001; StartTime = $since } -MaxEvents 200 | Where-Object { $_.Id -ne 1001 -or $_.ProviderName -like '*WER-SystemErrorReporting*' }).Count
+# crash events of the last 7 days, same shape as incidents.ps1; the UI merges one crash's events
+$crashes = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41, 6008, 1001; StartTime = $since } -MaxEvents 200 | Where-Object { $_.Id -ne 1001 -or $_.ProviderName -like '*WER-SystemErrorReporting*' } | ForEach-Object {
+  if ($_.Id -eq 41) { @{ time = (Iso $_.TimeCreated); kind = 'kp41'; bugcheck = ('0x{0:X}' -f [int64]$_.Properties[0].Value) } }
+  elseif ($_.Id -eq 6008) { @{ time = (Iso $_.TimeCreated); kind = 'unexpected' } }
+  else { @{ time = (Iso $_.TimeCreated); kind = 'bugcheck'; bugcheck = $(if ($_.Message -match '0x([0-9a-fA-F]{8})') { '0x' + ([Convert]::ToInt64($matches[1], 16)).ToString('X') } else { $null }) } }
+})
 $sb = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State').UEFISecureBootEnabled
 
 Emit-Result @{
@@ -58,5 +62,6 @@ Emit-Result @{
   stability = $stab
   defender = @{ rtp = $mp.RealTimeProtectionEnabled; sig = (Iso $mp.AntivirusSignatureLastUpdated); quick = (Iso $mp.QuickScanEndTime) }
   av = $av
-  counts = @{ problemDevices = $problem; ghostDevices = $ghost; crashes7d = $crit }
+  counts = @{ problemDevices = $problem }
+  crashes = $crashes
 }

@@ -1,6 +1,7 @@
 import { h, card, btn, badge, table, tabs, clear, progressBlock, bytes, date, num, arr, toneIcon, countLabel, toast, ago } from '../ui.js';
 import { icon } from '../icons.js';
 import { run } from '../run.js';
+import { isManual } from '../crashes.js';
 import { T } from '../i18n.js';
 import { hint, DEVICE_CLASSES, bugcheck } from '../knowledge.js';
 
@@ -81,7 +82,7 @@ function issues(d) {
   const pd = arr(d.devices?.problem);
   if (pd.length) add('warning', countLabel(pd.length, ['устройство работает с ошибкой', 'устройства работают с ошибкой', 'устройств работают с ошибкой'], ['device has an error', 'devices have errors']), pd.slice(0, 3).map((x) => x.name).join(', '), 'devices');
   const crashes = arr(d.crashes?.events);
-  const kp = crashes.filter((e) => e.id === 41);
+  const kp = crashes.filter((e) => e.id === 41 && !(Number(e.bugcheck) === 0 && isManual(ctx, new Date(e.time).getTime())));
   if (kp.length) add('serious', countLabel(kp.length, ['аварийное выключение', 'аварийных выключения', 'аварийных выключений'], ['unexpected shutdown', 'unexpected shutdowns']) + T(' за 90 дней', ' in 90 days'),
     T(`Последнее — ${date(kp[0].time)}. Подробный разбор — в разделе «Сбои».`, `Last: ${date(kp[0].time)}. Details in Crashes.`), 'incidents');
   const whea = crashes.filter((e) => /WHEA/i.test(e.provider) && e.id !== 41);
@@ -104,7 +105,7 @@ function issues(d) {
     T('Их можно убрать в «Очистке»', 'Removable in Cleanup'), 'startup');
   const mp = arr(d.path).filter((x) => !x.exists);
   if (mp.length) add('info', T(`В PATH ${countLabel(mp.length, ['несуществующая папка', 'несуществующие папки', 'несуществующих папок'])}`, `PATH has ${countLabel(mp.length, null, ['missing folder', 'missing folders'])}`), mp.map((x) => x.dir).slice(0, 2).join('; '), 'other');
-  if (d.devices?.ghostTotal > 40) add('info', T(`${d.devices.ghostTotal} отключённых (призрачных) устройств`, `${d.devices.ghostTotal} disconnected (ghost) devices`), T('Остатки старого железа. Безопасно удаляются в «Очистке».', 'Leftovers of old hardware. Safe to remove in Cleanup.'), 'devices');
+  if (d.devices?.ghostTotal > 40) add('info', T(`${d.devices.ghostTotal} отключённых (призрачных) устройств`, `${d.devices.ghostTotal} disconnected (ghost) devices`), T('Драйверы установлены, но сами устройства сейчас не подключены. Безопасно удаляются в «Очистке».', 'Drivers are installed but the devices are not connected now. Safe to remove in Cleanup.'), 'devices');
   const uf = arr(d.updates?.failures);
   if (uf.length) add('warning', T(`Неудачные установки обновлений: ${uf.length}`, `Failed update installs: ${uf.length}`), uf[0].msg, 'other');
   if (d.crashes?.throttling > 0) add('warning', T(`Троттлинг процессора прошивкой: ${d.crashes.throttling} раз за 30 дней`, `CPU throttled by firmware: ${d.crashes.throttling} times in 30 days`), T('Перегрев или ограничение питания', 'Overheating or a power limit'), 'syslog');
@@ -154,7 +155,7 @@ function section(id, iss) {
         card(T('Устройства с ошибками', 'Devices with errors'), { iconName: 'alert', sub: T('Подключены, но работают неправильно', 'Connected but not working properly'), actions: btn(T('Диспетчер устройств', 'Device Manager'), () => window.api.sys('devmgmt'), { small: true, kind: 'ghost', iconName: 'external' }) },
           table([{ label: T('Состояние', 'Status'), render: (r) => badge(r.status, r.status === 'Error' ? 'critical' : 'warning') }, { label: T('Класс', 'Class'), render: (r) => DEVICE_CLASSES[r.cls] || r.cls || '—' }, { label: T('Устройство', 'Device'), key: 'name' }, { label: T('Код', 'Code'), render: (r) => (r.code ? String(r.code) : '—'), cls: 'num' }], pd,
             { empty: T('Все подключённые устройства работают нормально', 'All connected devices work normally') })),
-        card(`${T('Отключённые устройства', 'Disconnected devices')}: ${num(d.devices?.ghostTotal || 0)}`, { iconName: 'layers', sub: T('Когда-то подключались, сейчас отсутствуют. Удаляются в «Очистке».', 'Connected once, absent now. Removable in Cleanup.'), actions: btn(T('К очистке', 'To Cleanup'), () => ctx.go('clean'), { small: true, kind: 'ghost', iconName: 'chevron' }) },
+        card(`${T('Отключённые устройства', 'Disconnected devices')}: ${num(d.devices?.ghostTotal || 0)}`, { iconName: 'layers', sub: T('Драйверы установлены, но сами устройства сейчас не подключены. Удаляются в «Очистке».', 'Drivers are installed but the devices are not connected now. Removable in Cleanup.'), actions: btn(T('К очистке', 'To Cleanup'), () => ctx.go('clean'), { small: true, kind: 'ghost', iconName: 'chevron' }) },
           h('div', { class: 'bars' }, gb.map((g) => h('div', { class: 'bar-row', style: { gridTemplateColumns: '220px 1fr 50px' } },
             h('div', { class: 'bar-name' }, DEVICE_CLASSES[g.cls] || g.cls || T('Без класса', 'No class')),
             h('div', { class: 'bar-track' }, h('div', { class: 'bar-fill', style: { width: `${(100 * g.count) / max}%` } })),

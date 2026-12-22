@@ -41,9 +41,9 @@ bottom in the sidebar:
 
 | Section | What it shows or does |
 |---|---|
-| **Overview** | Health score 0–100 with findings; CPU, memory and GPU load, GPU temperature, disk activity and temperature, refreshed every few seconds; free space, disk health, Windows reliability index for 30 days |
+| **Overview** | Health score 0–100 with findings (the **i** next to the verdict lists the deductions); CPU, memory and GPU load, GPU temperature, disk activity and temperature, refreshed every few seconds; free space, disk health, Windows reliability index for 30 days |
 | **Diagnostics** | Event log errors for 30 days, grouped and explained (real problems vs. routine Windows noise), problem devices, drivers, services, startup, scheduled tasks, PATH, updates. **Save report** saves a text report |
-| **Crashes** | Unexpected shutdowns, blue screens and GPU driver hangs for 90 days, with the stop code explained. **What happened before** shows the event log before the crash; **WinDbg** analyzes the dump (offers to install WinDbg) |
+| **Crashes** | Unexpected shutdowns, blue screens and GPU driver hangs for 90 days, with the stop code explained. **What happened before** shows the event log before the crash; **WinDbg** analyzes the dump (offers to install WinDbg); **I turned it off** marks a shutdown you caused (power button held, plug pulled) so it no longer counts in the score |
 | **Disk space** | Folder sizes with drill-down for a drive, the user folder, AppData or any path; installed games (Steam, Epic, launcher folders) |
 | **Programs** | Search and uninstall; broken entries whose folder or uninstaller is gone, removable with a `.reg` backup |
 | **Cleanup** | Analysis first, then pick the items: unused devices and drivers, dead scheduled tasks, stale antivirus entries, temp files, update cache, dumps, DISM and SFC |

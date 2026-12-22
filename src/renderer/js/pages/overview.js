@@ -2,6 +2,7 @@ import { T, plural, LOCALE } from '../i18n.js';
 import { h, s, card, btn, badge, meter, ring, bytes, date, duration, num, clear, loader, tip, esc, arr, toneIcon, countLabel } from '../ui.js';
 import { icon } from '../icons.js';
 import { run } from '../run.js';
+import { groupCrashes, counts as crashCounts } from '../crashes.js';
 
 let root, ctx, data, loading = false;
 // живые показания (live.ps1): идут, пока открыт «Обзор» и окно видно
@@ -13,7 +14,7 @@ export default {
     root = el; ctx = c; shown = true; load();
     document.addEventListener('visibilitychange', () => (document.hidden ? stopLive() : startLive()));
   },
-  show() { shown = true; startLive(); },
+  show() { shown = true; if (data && !loading) render(); startLive(); }, // перерисовать: могли отметить сбой как ручной
   hide() { shown = false; stopLive(); },
 };
 
@@ -67,7 +68,8 @@ function findings(d) {
     if (pd.wear != null && pd.wear >= 80) f.push({ tone: 'serious', t: T(`Износ SSD ${pd.wear}%`, `SSD wear ${pd.wear}%`), d: pd.name });
   }
   const c = d.counts || {};
-  if (c.crashes7d) f.push({ tone: 'serious', t: T(`Аварийные выключения: ${c.crashes7d} за неделю`, `Unexpected shutdowns: ${c.crashes7d} this week`), d: T('Зависания, синие экраны или пропадание питания', 'Freezes, blue screens or power loss'), go: 'incidents' });
+  const crashes7d = groupCrashes(d.crashes).filter((x) => crashCounts(ctx, x)).length;
+  if (crashes7d) f.push({ tone: 'serious', t: T(`Аварийные выключения: ${crashes7d} за неделю`, `Unexpected shutdowns: ${crashes7d} this week`), d: T('Зависания, синие экраны или пропадание питания', 'Freezes, blue screens or power loss'), go: 'incidents' });
   if (c.problemDevices) f.push({ tone: 'warning', t: countLabel(c.problemDevices, ['устройство с ошибкой', 'устройства с ошибками', 'устройств с ошибками'], ['device with an error', 'devices with errors']), d: T('Подробности — в диагностике', 'Details in Diagnostics'), go: 'diag' });
   const st = arr(d.stability).at(-1);
   if (st && st.v < 3) f.push({ tone: 'serious', t: T(`Низкий индекс стабильности: ${num(st.v, 1)} из 10`, `Low stability index: ${num(st.v, 1)} of 10`), d: T('Много сбоев за последние дни', 'Many failures in recent days'), go: 'incidents' });
@@ -75,19 +77,33 @@ function findings(d) {
   const thirdAv = arr(d.av).some((a) => !/defender/i.test(a.name));
   if (!d.defender?.rtp && !thirdAv) f.push({ tone: 'critical', t: T('Защита в реальном времени выключена', 'Real-time protection is off'), d: T('Microsoft Defender не защищает компьютер', 'Microsoft Defender is not protecting this PC') });
   if (d.defender?.sig && (Date.now() - new Date(d.defender.sig)) / 864e5 > 7) f.push({ tone: 'warning', t: T('Антивирусные базы устарели', 'Antivirus definitions are out of date'), d: T('Обновлены ', 'Updated ') + date(d.defender.sig, false) });
-  if (c.ghostDevices > 40) f.push({ tone: 'info', t: T(`${c.ghostDevices} отключённых устройств в системе`, `${c.ghostDevices} disconnected devices in the system`), d: T('Остатки старого железа — можно убрать в «Очистке»', 'Leftovers of old hardware, removable in Cleanup'), go: 'clean' });
   const up = (Date.now() - new Date(d.os.boot)) / 1000;
   if (up > 7 * 86400) f.push({ tone: 'info', t: T(`Без перезагрузки ${duration(up)}`, `No restart for ${duration(up)}`), d: T('Перезагрузка применит обновления и освободит память', 'A restart applies updates and frees memory') });
   if (d.battery?.health && d.battery.health < 70) f.push({ tone: 'warning', t: T(`Износ батареи: осталось ${d.battery.health}%`, `Battery wear: ${d.battery.health}% capacity left`), d: `${d.battery.cycles ?? '?'} ${T('циклов', 'cycles')}` });
   return f;
 }
 
+const PENALTY = { critical: 30, serious: 16, warning: 7, info: 0 };
+
 function score(f) {
-  const w = { critical: 30, serious: 16, warning: 7, info: 0 };
+  const w = PENALTY;
   const v = Math.max(5, 100 - f.reduce((a, x) => a + (w[x.tone] || 0), 0));
   const tone = v >= 85 ? 'good' : v >= 65 ? 'warning' : v >= 40 ? 'serious' : 'critical';
   const verdict = { good: T('Компьютер в хорошем состоянии', 'Your PC is in good shape'), warning: T('Есть пара замечаний', 'A couple of things to check'), serious: T('Стоит обратить внимание', 'Needs attention'), critical: T('Нужна помощь', 'Needs help') }[tone];
   return { v, tone, verdict };
+}
+
+// «i» у заголовка: за что и сколько баллов снято
+function scoreInfo(f, sc) {
+  const hit = f.filter((x) => PENALTY[x.tone]).sort((a, b) => PENALTY[b.tone] - PENALTY[a.tone]);
+  const lost = hit.reduce((a, x) => a + PENALTY[x.tone], 0);
+  const rows = hit.map((x) => `<div class="tt-row"><b class="c-${x.tone}">−${PENALTY[x.tone]}</b><span>${esc(x.t)}</span></div>`).join('');
+  const html = `<b>${T('Как посчитана оценка', 'How the score is calculated')}</b>`
+    + (hit.length ? `<div class="tt-rows">${rows}</div>` : `<div class="tt-sub">${T('Ничего не снято', 'Nothing deducted')}</div>`)
+    + `<div class="tt-total">100 − ${lost} = ${sc.v}${100 - lost < 5 ? T(' (не меньше 5)', ' (5 at least)') : ''}</div>`
+    + `<div class="tt-sub">${T('Критично −30, серьёзно −16, предупреждение −7, к сведению 0', 'Critical −30, serious −16, warning −7, note 0')}</div>`;
+  const show = (e) => tip(e, html);
+  return h('span', { class: 'score-i', tabindex: 0, 'aria-label': T('Как посчитана оценка', 'How the score is calculated'), onmouseenter: show, onmousemove: show, onmouseleave: (e) => tip(e, null) }, icon('info'));
 }
 
 function render() {
@@ -101,7 +117,7 @@ function render() {
   const hero = h('section', { class: 'card hero', style: { '--hero-glow': glow } },
     ring(sc.v / 100, { size: 150, stroke: 12, tone: sc.tone, label: String(sc.v), sub: T('из 100', 'of 100') }),
     h('div', { class: 'hero-body' },
-      h('h2', null, sc.verdict),
+      h('h2', { class: 'verdict-h' }, sc.verdict, scoreInfo(f, sc)),
       h('p', { class: 'verdict-sub' }, f.filter((x) => x.tone !== 'info').length ? T('Вот что удалось заметить:', 'Here is what I noticed:') : T('Серьёзных проблем не найдено. Несколько полезных наблюдений:', 'No serious problems found. A few useful notes:')),
       f.length ? h('div', { class: 'findings' }, f.slice(0, 8).map((x) => h('div', { class: `finding${x.go ? ' go' : ''}`, onclick: x.go ? () => ctx.go(x.go) : null },
         h('span', { class: `c-${x.tone === 'info' ? 'accent' : x.tone}` }, icon(toneIcon[x.tone])),
