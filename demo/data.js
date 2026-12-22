@@ -38,7 +38,7 @@ function overview() {
     defender: { rtp: true, quick: ago(1, 3), sig: ago(0, 9) },
     av: [{ name: 'Windows Defender', state: 397568 }],
     counts: { problemDevices: 1 },
-    crashes: incidents().events.filter((e) => Date.now() - new Date(e.time) < 7 * D),
+    crashes: incidents().events.filter((e) => Date.now() - new Date(e.time) < 30 * D),
   };
 }
 

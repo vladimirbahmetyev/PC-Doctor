@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/overview.png" width="800" alt="Overview: health score with findings, CPU, memory, GPU, disks and the stability chart">
+  <img src="docs/overview.png" width="800" alt="Overview: current-state and 30-day stability scores with findings, CPU, memory, GPU, disks and the stability chart">
 </p>
 
 ## Download
@@ -41,7 +41,7 @@ bottom in the sidebar:
 
 | Section | What it shows or does |
 |---|---|
-| **Overview** | Health score 0–100 with findings (the **i** next to the verdict lists the deductions); CPU, memory and GPU load, GPU temperature, disk activity and temperature, refreshed every few seconds; free space, disk health, Windows reliability index for 30 days |
+| **Overview** | Two scores, 0–100: **Current state** (free space, disk health, protection, device errors; goes up as soon as you fix them) and **Stability, last 30 days** (blue screens and unexpected shutdowns, each counted for 30 days, plus the Windows reliability index). The **i** next to each verdict lists the deductions; CPU, memory and GPU load, GPU temperature, disk activity and temperature, refreshed every few seconds; free space, disk health, Windows reliability index chart |
 | **Diagnostics** | Event log errors for 30 days, grouped and explained (real problems vs. routine Windows noise), problem devices, drivers, services, startup, scheduled tasks, PATH, updates. **Save report** saves a text report |
 | **Crashes** | Unexpected shutdowns, blue screens and GPU driver hangs for 90 days, with the stop code explained. **What happened before** shows the event log before the crash; **WinDbg** analyzes the dump (offers to install WinDbg); **I turned it off** marks a shutdown you caused (power button held, plug pulled) so it no longer counts in the score |
 | **Disk space** | Folder sizes with drill-down for a drive, the user folder, AppData or any path; installed games (Steam, Epic, launcher folders) |

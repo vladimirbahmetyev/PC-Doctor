@@ -55,6 +55,7 @@ function header() {
     h('div', { class: 'actions' }, btn(T('Обновить', 'Refresh'), load, { iconName: 'refresh', disabled: loading })));
 }
 
+// Две оценки: «сейчас» — то, что можно исправить тут же; «стабильность» — сбои за 30 дней
 function findings(d) {
   const f = [];
   for (const v of arr(d.volumes)) {
@@ -68,12 +69,7 @@ function findings(d) {
     if (pd.wear != null && pd.wear >= 80) f.push({ tone: 'serious', t: T(`Износ SSD ${pd.wear}%`, `SSD wear ${pd.wear}%`), d: pd.name });
   }
   const c = d.counts || {};
-  const crashes7d = groupCrashes(d.crashes).filter((x) => crashCounts(ctx, x)).length;
-  if (crashes7d) f.push({ tone: 'serious', t: T(`Аварийные выключения: ${crashes7d} за неделю`, `Unexpected shutdowns: ${crashes7d} this week`), d: T('Зависания, синие экраны или пропадание питания', 'Freezes, blue screens or power loss'), go: 'incidents' });
   if (c.problemDevices) f.push({ tone: 'warning', t: countLabel(c.problemDevices, ['устройство с ошибкой', 'устройства с ошибками', 'устройств с ошибками'], ['device with an error', 'devices with errors']), d: T('Подробности — в диагностике', 'Details in Diagnostics'), go: 'diag' });
-  const st = arr(d.stability).at(-1);
-  if (st && st.v < 3) f.push({ tone: 'serious', t: T(`Низкий индекс стабильности: ${num(st.v, 1)} из 10`, `Low stability index: ${num(st.v, 1)} of 10`), d: T('Много сбоев за последние дни', 'Many failures in recent days'), go: 'incidents' });
-  else if (st && st.v < 6) f.push({ tone: 'warning', t: T(`Индекс стабильности ${num(st.v, 1)} из 10`, `Stability index ${num(st.v, 1)} of 10`), d: T('Были сбои приложений или системы', 'There were app or system failures'), go: 'incidents' });
   const thirdAv = arr(d.av).some((a) => !/defender/i.test(a.name));
   if (!d.defender?.rtp && !thirdAv) f.push({ tone: 'critical', t: T('Защита в реальном времени выключена', 'Real-time protection is off'), d: T('Microsoft Defender не защищает компьютер', 'Microsoft Defender is not protecting this PC') });
   if (d.defender?.sig && (Date.now() - new Date(d.defender.sig)) / 864e5 > 7) f.push({ tone: 'warning', t: T('Антивирусные базы устарели', 'Antivirus definitions are out of date'), d: T('Обновлены ', 'Updated ') + date(d.defender.sig, false) });
@@ -83,27 +79,70 @@ function findings(d) {
   return f;
 }
 
-const PENALTY = { critical: 30, serious: 16, warning: 7, info: 0 };
+const DAYS = 30;
+const CRASH_PENALTY = { bsod: 20, hard: 12 };
 
-function score(f) {
-  const w = PENALTY;
-  const v = Math.max(5, 100 - f.reduce((a, x) => a + (w[x.tone] || 0), 0));
-  const tone = v >= 85 ? 'good' : v >= 65 ? 'warning' : v >= 40 ? 'serious' : 'critical';
-  const verdict = { good: T('Компьютер в хорошем состоянии', 'Your PC is in good shape'), warning: T('Есть пара замечаний', 'A couple of things to check'), serious: T('Стоит обратить внимание', 'Needs attention'), critical: T('Нужна помощь', 'Needs help') }[tone];
-  return { v, tone, verdict };
+function stabilityFindings(d) {
+  const f = [];
+  const inc = groupCrashes(d.crashes).filter((x) => Date.now() - x.ts < DAYS * 864e5 && crashCounts(ctx, x));
+  const ago = (x) => Math.floor((Date.now() - x.ts) / 864e5);
+  for (const x of inc) {
+    const left = DAYS - ago(x);
+    const when = date(x.time);
+    const out = T(`перестанет учитываться через ${left} ${plural(left, ['день', 'дня', 'дней'], ['day', 'days'])}`, `stops counting in ${left} ${plural(left, ['день', 'дня', 'дней'], ['day', 'days'])}`);
+    f.push(x.kind === 'bsod'
+      ? { tone: 'serious', pen: CRASH_PENALTY.bsod, t: T(`Синий экран ${x.code}`, `Blue screen ${x.code}`), d: `${when} · ${out}`, go: 'incidents' }
+      : { tone: 'warning', pen: CRASH_PENALTY.hard, t: T('Аварийное выключение', 'Unexpected shutdown'), d: `${when} · ${out}`, go: 'incidents' });
+  }
+  // индекс Windows сам накопительный (взвешенно за ~4 недели), поэтому берём последнее значение
+  const avg = arr(d.stability).at(-1)?.v ?? null;
+  if (avg != null && avg < 3) f.push({ tone: 'serious', pen: 16, t: T(`Индекс стабильности Windows: ${num(avg, 1)} из 10`, `Windows stability index: ${num(avg, 1)} of 10`), d: T('Windows считает его по последним неделям, включая сбои программ', 'Windows rates the last few weeks, app failures included'), go: 'incidents' });
+  else if (avg != null && avg < 6) f.push({ tone: 'warning', pen: 7, t: T(`Индекс стабильности Windows: ${num(avg, 1)} из 10`, `Windows stability index: ${num(avg, 1)} of 10`), d: T('Windows считает его по последним неделям, включая сбои программ', 'Windows rates the last few weeks, app failures included'), go: 'incidents' });
+  return f;
+}
+
+const PENALTY = { critical: 30, serious: 16, warning: 7, info: 0 };
+const pen = (x) => x.pen ?? PENALTY[x.tone] ?? 0;
+const toneOf = (v) => (v >= 85 ? 'good' : v >= 65 ? 'warning' : v >= 40 ? 'serious' : 'critical');
+
+function score(f, verdicts) {
+  const lost = f.reduce((a, x) => a + pen(x), 0);
+  const v = Math.max(5, 100 - lost);
+  const tone = toneOf(v);
+  return { v, tone, lost, verdict: verdicts[tone] };
 }
 
 // «i» у заголовка: за что и сколько баллов снято
-function scoreInfo(f, sc) {
-  const hit = f.filter((x) => PENALTY[x.tone]).sort((a, b) => PENALTY[b.tone] - PENALTY[a.tone]);
-  const lost = hit.reduce((a, x) => a + PENALTY[x.tone], 0);
-  const rows = hit.map((x) => `<div class="tt-row"><b class="c-${x.tone}">−${PENALTY[x.tone]}</b><span>${esc(x.t)}</span></div>`).join('');
-  const html = `<b>${T('Как посчитана оценка', 'How the score is calculated')}</b>`
+function scoreInfo(title, f, sc, legend) {
+  const hit = f.filter(pen).sort((a, b) => pen(b) - pen(a));
+  const rows = hit.map((x) => `<div class="tt-row"><b class="c-${x.tone}">−${pen(x)}</b><span>${esc(x.t)}</span></div>`).join('');
+  const html = `<b>${esc(title)}</b>`
     + (hit.length ? `<div class="tt-rows">${rows}</div>` : `<div class="tt-sub">${T('Ничего не снято', 'Nothing deducted')}</div>`)
-    + `<div class="tt-total">100 − ${lost} = ${sc.v}${100 - lost < 5 ? T(' (не меньше 5)', ' (5 at least)') : ''}</div>`
-    + `<div class="tt-sub">${T('Критично −30, серьёзно −16, предупреждение −7, к сведению 0', 'Critical −30, serious −16, warning −7, note 0')}</div>`;
+    + `<div class="tt-total">100 − ${sc.lost} = ${sc.v}${100 - sc.lost < 5 ? T(' (не меньше 5)', ' (5 at least)') : ''}</div>`
+    + `<div class="tt-sub">${legend}</div>`;
   const show = (e) => tip(e, html);
-  return h('span', { class: 'score-i', tabindex: 0, 'aria-label': T('Как посчитана оценка', 'How the score is calculated'), onmouseenter: show, onmousemove: show, onmouseleave: (e) => tip(e, null) }, icon('info'));
+  return h('span', { class: 'score-i', tabindex: 0, 'aria-label': title, onmouseenter: show, onmousemove: show, onmouseleave: (e) => tip(e, null) }, icon('info'));
+}
+
+function findingList(f, okTitle, okText) {
+  if (!f.length) return h('div', { class: 'findings' }, h('div', { class: 'finding' }, h('span', { class: 'c-good' }, icon('check-circle')), h('div', null, h('b', null, okTitle), h('span', { class: 'd' }, okText))));
+  return h('div', { class: 'findings' }, f.slice(0, 6).map((x) => h('div', { class: `finding${x.go ? ' go' : ''}`, onclick: x.go ? () => ctx.go(x.go) : null },
+    h('span', { class: `c-${x.tone === 'info' ? 'accent' : x.tone}` }, icon(toneIcon[x.tone])),
+    h('div', { style: { minWidth: 0 } }, h('b', null, x.t), h('span', { class: 'd' }, x.d)))),
+    f.length > 6 ? h('div', { class: 'finding-more' }, T(`и ещё ${f.length - 6}`, `and ${f.length - 6} more`)) : null);
+}
+
+const GLOW = { good: 'rgba(10,172,35,.12)', warning: 'rgba(251,179,21,.10)', serious: 'rgba(241,138,89,.12)', critical: 'rgba(220,60,61,.14)' };
+
+function scorePane({ kicker, sc, f, info, sub, ok }) {
+  return h('section', { class: 'card hero', style: { '--hero-glow': GLOW[sc.tone] } },
+    h('div', { class: 'hero-top' },
+      ring(sc.v / 100, { size: 112, stroke: 10, tone: sc.tone, label: String(sc.v), sub: T('из 100', 'of 100') }),
+      h('div', { class: 'hero-body' },
+        h('div', { class: 'hero-kicker' }, kicker),
+        h('h2', { class: 'verdict-h' }, sc.verdict, info),
+        h('p', { class: 'verdict-sub' }, sub))),
+    findingList(f, ...ok));
 }
 
 function render() {
@@ -111,18 +150,20 @@ function render() {
   if (!data) { root.append(h('div', { class: 'card' }, T('Не удалось получить данные.', 'Could not get the data.'))); return; }
   const d = data;
   const f = findings(d);
-  const sc = score(f);
-  const glow = { good: 'rgba(10,172,35,.12)', warning: 'rgba(251,179,21,.10)', serious: 'rgba(241,138,89,.12)', critical: 'rgba(220,60,61,.14)' }[sc.tone];
-
-  const hero = h('section', { class: 'card hero', style: { '--hero-glow': glow } },
-    ring(sc.v / 100, { size: 150, stroke: 12, tone: sc.tone, label: String(sc.v), sub: T('из 100', 'of 100') }),
-    h('div', { class: 'hero-body' },
-      h('h2', { class: 'verdict-h' }, sc.verdict, scoreInfo(f, sc)),
-      h('p', { class: 'verdict-sub' }, f.filter((x) => x.tone !== 'info').length ? T('Вот что удалось заметить:', 'Here is what I noticed:') : T('Серьёзных проблем не найдено. Несколько полезных наблюдений:', 'No serious problems found. A few useful notes:')),
-      f.length ? h('div', { class: 'findings' }, f.slice(0, 8).map((x) => h('div', { class: `finding${x.go ? ' go' : ''}`, onclick: x.go ? () => ctx.go(x.go) : null },
-        h('span', { class: `c-${x.tone === 'info' ? 'accent' : x.tone}` }, icon(toneIcon[x.tone])),
-        h('div', { style: { minWidth: 0 } }, h('b', null, x.t), h('span', { class: 'd' }, x.d)))))
-        : h('div', { class: 'finding' }, h('span', { class: 'c-good' }, icon('check-circle')), h('div', null, h('b', null, T('Всё отлично', 'All good')), h('span', { class: 'd' }, T('Диски, защита и стабильность в норме', 'Disks, protection and stability are fine'))))));
+  const sf = stabilityFindings(d);
+  const now = score(f, { good: f.some(pen) ? T('В хорошем состоянии', 'In good shape') : T('Всё в порядке', 'All good'), warning: T('Есть что поправить', 'A few things to fix'), serious: T('Стоит заняться', 'Needs attention'), critical: T('Нужна помощь', 'Needs help') });
+  const stb = score(sf, { good: T('Работает стабильно', 'Running stable'), warning: T('Были сбои', 'Some failures'), serious: T('Нестабильно', 'Unstable'), critical: T('Очень нестабильно', 'Very unstable') });
+  const nowTitle = T('Состояние сейчас', 'Current state');
+  const stbTitle = T(`Стабильность за ${DAYS} дней`, `Stability, last ${DAYS} days`);
+  const hero = h('div', { class: 'grid g-2 heroes' },
+    scorePane({ kicker: nowTitle, sc: now, f,
+      info: scoreInfo(nowTitle, f, now, T('Критично −30, серьёзно −16, предупреждение −7, к сведению 0', 'Critical −30, serious −16, warning −7, note 0')),
+      sub: f.some(pen) ? T('Это можно исправить, и оценка вырастет сразу после «Обновить»:', 'Fix these and the score goes up on the next Refresh:') : T('Исправлять нечего.', 'Nothing to fix.'),
+      ok: [T('Всё отлично', 'All good'), T('Место, диски и защита в норме', 'Space, disks and protection are fine')] }),
+    scorePane({ kicker: stbTitle, sc: stb, f: sf,
+      info: scoreInfo(stbTitle, sf, stb, T(`Синий экран −${CRASH_PENALTY.bsod}, аварийное выключение −${CRASH_PENALTY.hard}, низкий индекс Windows −7 или −16. Сбой перестаёт учитываться через ${DAYS} дней.`, `Blue screen −${CRASH_PENALTY.bsod}, unexpected shutdown −${CRASH_PENALTY.hard}, low Windows index −7 or −16. A failure stops counting after ${DAYS} days.`)),
+      sub: sf.length ? T('Растёт сама, когда сбои уходят из окна в 30 дней. Выключили ПК сами — отметьте это в «Сбоях».', 'Recovers by itself as failures leave the 30-day window. If you turned the PC off yourself, mark it in Crashes.') : T(`Ни одного сбоя за ${DAYS} дней.`, `No failures in ${DAYS} days.`),
+      ok: [T('Без сбоев', 'No failures'), T('Ни синих экранов, ни аварийных выключений', 'No blue screens or unexpected shutdowns')] }));
 
   tilesEl = tiles(d);
 
