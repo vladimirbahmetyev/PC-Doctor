@@ -1,7 +1,7 @@
 {
   "name": "pc-doctor",
   "productName": "PC Doctor",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Windows diagnostics and cleanup: crashes, drivers, event logs, disk space",
   "license": "UNLICENSED",
   "main": "src/main.js",
@@ -52,7 +52,8 @@
       "artifactName": "PC-Doctor-Setup.exe"
     },
     "portable": {
-      "artifactName": "PC-Doctor-Portable.exe"
+      "artifactName": "PC-Doctor-Portable.exe",
+      "requestExecutionLevel": "admin"
     },
     "publish": {
       "provider": "github",
