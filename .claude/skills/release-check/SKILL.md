@@ -48,8 +48,13 @@ missing release or asset means users stay on the old version.
    ```powershell
    npm ci
    npm run check
-   npx electron-builder --win nsis portable --publish always
+   npm run dist
+   gh release create vX.Y.Z --target <origin/main sha> --title "PC Doctor X.Y.Z" `
+     dist/PC-Doctor-Setup.exe dist/PC-Doctor-Setup.exe.blockmap dist/PC-Doctor-Portable.exe dist/latest.yml
    ```
+
+   (the same steps as release.yml; do not use `electron-builder --publish always`: it uploads
+   the two targets in parallel and the second one fails with 422)
 
    Never publish a version different from `package.json` on `origin/main`.
 

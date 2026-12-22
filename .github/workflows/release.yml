@@ -74,8 +74,16 @@ jobs:
         if: inputs.force
         shell: bash
         run: gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
-      - name: Сборка и публикация
-        run: npx electron-builder --win nsis portable --publish always
+      - name: Сборка
+        run: npm run dist
+      # публикуем одним вызовом: electron-builder выкладывает цели параллельно, и второй поток
+      # падает с 422 при создании того же релиза
+      - name: Публикация в Releases
+        shell: bash
+        run: |
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "PC Doctor $VERSION" --notes "Installer (updates itself): PC-Doctor-Setup.exe. Portable: PC-Doctor-Portable.exe." \
+            dist/PC-Doctor-Setup.exe dist/PC-Doctor-Setup.exe.blockmap dist/PC-Doctor-Portable.exe dist/latest.yml
       - uses: actions/upload-artifact@v7
         with:
           name: windows
