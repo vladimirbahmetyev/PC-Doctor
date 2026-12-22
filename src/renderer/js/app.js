@@ -64,7 +64,51 @@ function go(id, opts) {
 }
 
 // Page activity indicator in sidebar
-ctx.busy = (id, on) => { const d = document.getElementById(`dot-${id}`); if (d) d.classList.toggle('on', on); };
+// пока идёт хоть одно сканирование, фон переливается (body.busy); live.ps1 сюда не попадает
+const busyJobs = new Map();
+ctx.busy = (id, on) => {
+  const d = document.getElementById(`dot-${id}`);
+  const n = Math.max(0, (busyJobs.get(id) || 0) + (on ? 1 : -1));
+  if (n) busyJobs.set(id, n); else busyJobs.delete(id);
+  if (d) d.classList.toggle('on', busyJobs.has(id));
+  document.body.classList.toggle('busy', busyJobs.size > 0);
+  aurora(busyJobs.size > 0);
+};
+
+// три пятна плывут в случайные точки, пока что-то грузится; в покое таймер стоит
+const auroraEl = document.body.appendChild(h('div', { id: 'aurora', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')));
+let auroraTimer = null;
+function drift() {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // случайные точки, но не ближе трети диагонали окна друг к другу (лучшая из 60 попыток)
+  const W = innerWidth, H = innerHeight, min = 0.33 * Math.hypot(W, H);
+  let best = null, bestGap = -1;
+  for (let i = 0; i < 60 && bestGap < min; i++) {
+    const pts = [...auroraEl.children].map(() => [0.1 + Math.random() * 0.8, 0.1 + Math.random() * 0.8]);
+    let gap = Infinity;
+    for (let a = 0; a < pts.length; a++) for (let b = a + 1; b < pts.length; b++)
+      gap = Math.min(gap, Math.hypot((pts[a][0] - pts[b][0]) * W, (pts[a][1] - pts[b][1]) * H));
+    if (gap > bestGap) { best = pts; bestGap = gap; }
+  }
+  [...auroraEl.children].forEach((b, i) => {
+    const k = 0.7 + Math.random() * 0.6;
+    b.style.transform = `translate(${best[i][0] * 100}vw, ${best[i][1] * 100}vh) scale(${k})`;
+  });
+  if (still) { clearInterval(auroraTimer); auroraTimer = null; }
+}
+function aurora(on) {
+  if (on && !auroraTimer) {
+    // каждый запуск начинается в новом месте: переставить без анимации, потом плыть
+    for (const b of auroraEl.children) b.style.transition = 'none';
+    drift();
+    void auroraEl.offsetWidth;
+    for (const b of auroraEl.children) b.style.transition = '';
+    setTimeout(() => auroraTimer && drift(), 300);
+    auroraTimer = setInterval(drift, 6500);
+  }
+  else if (!on && auroraTimer) { clearInterval(auroraTimer); auroraTimer = null; }
+}
+drift();
 
 window.__go = go;
 window.__ready = init();

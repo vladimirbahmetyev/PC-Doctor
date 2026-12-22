@@ -40,6 +40,15 @@ body::before { /* soft ambient glow */
   content: ""; position: fixed; inset: -20% -10% auto auto; width: 70vw; height: 70vh; pointer-events: none; z-index: 0;
   background: radial-gradient(closest-side, rgba(51,140,237,.10), transparent 70%);
 }
+/* переливающийся фон, пока идёт загрузка или сканирование (body.busy); пятна двигает app.js */
+#aurora { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; opacity: 0; transition: opacity 1.2s ease; }
+body.busy #aurora { opacity: 1; }
+#aurora i { position: absolute; left: 0; top: 0; width: 60vmax; height: 60vmax; margin: -30vmax 0 0 -30vmax; border-radius: 50%;
+  filter: blur(40px); will-change: transform; transition: transform 7s cubic-bezier(.45,.05,.55,.95); }
+#aurora i:nth-child(1) { background: radial-gradient(closest-side, rgba(51,140,237,.32), transparent); }
+#aurora i:nth-child(2) { background: radial-gradient(closest-side, rgba(124,92,255,.26), transparent); }
+#aurora i:nth-child(3) { background: radial-gradient(closest-side, rgba(24,190,200,.22), transparent); }
+@media (prefers-reduced-motion: reduce) { #aurora i { transition: none; } }
 ::selection { background: rgba(51,140,237,.35); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #2c2e37; border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
