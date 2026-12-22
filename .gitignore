@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.claude/settings.local.json
+# старые скрипты и отчёты с реального ПК, из которых выросло приложение
+pc-diag/
