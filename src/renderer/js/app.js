@@ -32,6 +32,7 @@ async function init() {
         h('p', null, T('Чистка, дампы и SMART-данные дисков доступны с правами администратора.', 'Cleanup, crash dumps and disk SMART data need administrator rights.')),
         btn(T('Перезапустить от админа', 'Restart as admin'), relaunch, { kind: 'primary', iconName: 'shield', small: true })));
   mountUpdates(foot);
+  window.api.onGo((page) => go(page)); // клик по уведомлению
   go('overview');
 }
 

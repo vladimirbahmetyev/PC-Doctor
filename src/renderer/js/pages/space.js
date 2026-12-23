@@ -55,6 +55,7 @@ async function startScan(path, graftInto) {
   if (r) {
     if (graftInto) { graftInto.c = r.root.c; graftInto.deep = true; }
     else { scan = { root: r.root, drive: r.drive, path }; stack = [r.root]; }
+    window.api.notify({ title: T('Место на диске подсчитано', 'Disk space scan finished'), body: `${path} — ${bytes(r.root.s)}`, page: 'space' });
     if (!r.isAdmin && /^[A-Z]:\\$/i.test(path)) toast(T('Без прав администратора часть системных папок не учитывается', 'Without administrator rights some system folders are not counted'), 'info');
   }
   render();
@@ -102,6 +103,7 @@ async function loadGames() {
   render();
   const r = await gamesJob.promise;
   gamesJob = null; games = r ? arr(r.games) : [];
+  if (r) window.api.notify({ title: T('Поиск игр завершён', 'Game search finished'), body: T(`Найдено: ${games.length}`, `Found: ${games.length}`), page: 'space' });
   render();
 }
 

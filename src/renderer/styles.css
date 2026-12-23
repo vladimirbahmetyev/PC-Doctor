@@ -440,3 +440,12 @@ pre.out { background: #0b0c0f; border: 1px solid var(--border); border-radius: 1
 .heroes .findings { grid-template-columns: 1fr; position: relative; }
 .heroes .ring-label { font-size: 28px; }
 .finding-more { color: var(--text-3); font-size: 12.5px; padding: 2px 12px; }
+
+/* что изменилось перед сбоями */
+.chg { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); align-items: start; }
+.chg-ic svg { width: 18px; height: 18px; margin-top: 1px; }
+.chg-when { color: var(--text-2); font-size: 12.5px; text-align: right; white-space: nowrap; }
+.chg-when b { display: block; color: var(--text); font-weight: 600; }
+.chg-lead { margin: 0; padding: 10px 16px 14px; font-size: 13px; }
+.chg-all .chg { padding-left: 0; padding-right: 0; }
+.chg-all .chg:first-child { border-top: 0; }

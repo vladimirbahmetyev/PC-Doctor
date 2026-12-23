@@ -88,4 +88,4 @@ function init(winGetter) {
   schedule();
 }
 
-module.exports = { init };
+module.exports = { init, readSettings, writeSettings };

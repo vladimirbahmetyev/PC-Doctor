@@ -74,7 +74,10 @@ async function analyze() {
   render();
   const r = await scanJob.promise;
   scanJob = null;
-  if (r) { scan = r; buildPlan(); }
+  if (r) {
+    scan = r; buildPlan();
+    window.api.notify({ title: T('Анализ завершён', 'Analysis finished'), body: T('Выберите, что очистить', 'Pick what to clean up'), page: 'clean' });
+  }
   render();
 }
 
@@ -188,8 +191,11 @@ async function start() {
   render();
   const r = await running.job.promise;
   running.done = true; running.result = r;
-  if (r?.ok) toast(T('Очистка завершена', 'Cleanup finished'), 'good');
-  else if (r?.error === 'restore') toast(T('Не удалось создать точку восстановления — очистка остановлена', 'Could not create a restore point; the cleanup stopped'), 'critical', 7000);
+  if (r?.ok) {
+    toast(T('Очистка завершена', 'Cleanup finished'), 'good');
+    window.api.notify({ title: T('Очистка завершена', 'Cleanup finished'), body: T(`Освобождено на C: ${bytes(Math.max(0, r.freed || 0))}`, `Freed on C: ${bytes(Math.max(0, r.freed || 0))}`), page: 'clean' });
+  } else if (r) window.api.notify({ title: T('Очистка остановлена', 'Cleanup stopped'), body: T('Подробности — в журнале очистки', 'See the cleanup log'), page: 'clean', warn: true });
+  if (r?.error === 'restore') toast(T('Не удалось создать точку восстановления — очистка остановлена', 'Could not create a restore point; the cleanup stopped'), 'critical', 7000);
   render();
 }
 

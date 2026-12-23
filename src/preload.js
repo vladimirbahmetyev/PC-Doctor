@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   info: () => ipcRenderer.invoke('app:info'),
   relaunchAdmin: () => ipcRenderer.invoke('app:relaunchAdmin'),
   quit: () => ipcRenderer.invoke('app:quit'),
+  notify: (n) => ipcRenderer.invoke('app:notify', n), // { title, body, page, warn }; показывается, только если окно не в фокусе
+  onGo: (fn) => ipcRenderer.on('app:go', (_e, page) => fn(page)),
   writeTemp: (name, content) => ipcRenderer.invoke('app:writeTemp', { name, content }),
   saveReport: (defaultName, content) => ipcRenderer.invoke('app:saveReport', { defaultName, content }),
   histGet: () => ipcRenderer.invoke('hist:get'),

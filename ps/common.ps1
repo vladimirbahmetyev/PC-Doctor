@@ -112,3 +112,69 @@ function Get-DumpFiles {
     @{ path = $f.FullName; name = $f.Name; time = (Iso $f.LastWriteTime); mb = [math]::Round($f.Length / 1MB, 1); kind = $kind; code = $h.code; params = $h.params; note = $h.note }
   }
 }
+
+# What changed on the PC since $from: third-party drivers, Windows updates, programs, kernel drivers
+# loaded by programs (anti-cheat, monitoring tools). All sources are locale-independent.
+# -> @{ time; kind = driver|windows|app|kernel; name; ver; cls; provider; day = $true when only the date is known }
+function Get-InfValue($text, $key) {
+  if ($text -notmatch "(?im)^\s*$key\s*=\s*`"?([^`";\r\n]+)") { return $null }
+  $v = $matches[1].Trim()
+  if ($v -match '^%(.+)%$') { $k = [regex]::Escape($matches[1]); $v = if ($text -match "(?im)^\s*$k\s*=\s*`"?([^`"\r\n]+)") { $matches[1].Trim() } else { $null } }
+  $v
+}
+
+function Get-Changes($from, $logFrom) {
+  # drivers: a package gets its folder in the driver store when it is installed
+  $dirs = @(Get-ChildItem C:\Windows\System32\DriverStore\FileRepository -Directory | Where-Object { $_.CreationTime -gt $from })
+  $pnp = $null
+  foreach ($d in $dirs) {
+    try {
+      $inf = Join-Path $d.FullName ($d.Name -replace '\.inf_.*$', '.inf')
+      if (Test-Path -LiteralPath $inf) {
+        $t = [IO.File]::ReadAllText($inf)
+        $prov = Get-InfValue $t 'Provider'; $cls = Get-InfValue $t 'Class'; $ver = ("$(Get-InfValue $t 'DriverVer')" -split ',')[-1].Trim()
+      } else {
+        # the package was removed later and left an empty folder: take the details from the PnP log
+        if ($null -eq $pnp) {
+          $pnp = @{}
+          $guid = @{ '4d36e968-e325-11ce-bfc1-08002be10318' = 'Display'; '4d36e96c-e325-11ce-bfc1-08002be10318' = 'MEDIA'; '4d36e972-e325-11ce-bfc1-08002be10318' = 'Net'; '4d36e97d-e325-11ce-bfc1-08002be10318' = 'System' }
+          foreach ($e in Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Kernel-PnP/Configuration'; Id = 400; StartTime = $from } -MaxEvents 3000) {
+            $p = $e.Properties; if ($p.Count -lt 6) { continue }
+            $pnp["$($p[$p.Count - 1].Value)"] = @{ provider = "$($p[5].Value)"; ver = "$($p[4].Value)"; cls = $guid["$($p[2].Value)".Trim('{}').ToLower()] }
+          }
+        }
+        $x = $pnp[$d.Name]; if (-not $x) { continue }
+        $prov = $x.provider; $cls = $x.cls; $ver = $x.ver
+      }
+      if (-not $prov -or $prov -match '^Microsoft') { continue } # inbox drivers come with Windows updates
+      @{ time = (Iso $d.CreationTime); kind = 'driver'; name = ($d.Name -replace '\.inf_.*$', '.inf'); provider = $prov; cls = $cls; ver = $ver }
+    } catch {}
+  }
+  # Windows updates, without daily Defender definitions and Store apps
+  $seen = @{}
+  foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WindowsUpdateClient'; Id = 19; StartTime = $from }) | Sort-Object TimeCreated) {
+    $title = "$($e.Properties[0].Value)"
+    if ($title -notmatch 'KB\d{6,7}' -or $title -match 'KB2267602|KB4052623|KB890830|KB5007651' -or $seen[$title]) { continue }
+    $seen[$title] = $true
+    @{ time = (Iso $e.TimeCreated); kind = 'windows'; name = $title }
+  }
+  # programs: the registry keeps only the date of the last install or update
+  foreach ($a in Get-InstalledApps) {
+    if ("$($a.InstallDate)" -notmatch '^(\d{4})(\d{2})(\d{2})$') { continue }
+    $day = "$($matches[1])-$($matches[2])-$($matches[3])T00:00:00"
+    try { if ([datetime]$day -lt $from -or [datetime]$day -gt (Get-Date)) { continue } } catch { continue }
+    @{ time = $day; kind = 'app'; name = "$($a.DisplayName)"; ver = "$($a.DisplayVersion)"; day = $true }
+  }
+  # kernel drivers of programs: logged on every start, so only the first time counts, and only when
+  # the log goes back far enough to tell a new one from an old one
+  $first = @{}
+  foreach ($e in Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Id = 7045; StartTime = $from }) {
+    $file = "$($e.Properties[1].Value)"
+    if ($file -match '\.sys' -and $file -notmatch 'DriverStore|drivers\\wd\\') { $first["$($e.Properties[0].Value)"] = @{ t = $e.TimeCreated; file = $file } }
+  }
+  foreach ($k in $first.Keys) {
+    if ($first[$k].t -lt $logFrom.AddDays(14)) { continue }
+    $prog = if ($first[$k].file -match '\\Program Files(?: \(x86\))?\\(?:Common Files\\)?([^\\]+)\\') { $matches[1] } else { $k }
+    @{ time = (Iso $first[$k].t); kind = 'kernel'; name = $prog; file = ($first[$k].file -split '\\')[-1] }
+  }
+}

@@ -71,6 +71,8 @@ async function start() {
     const iss = issues(r).filter((x) => x.tone !== 'info' && x.tone !== 'good');
     ctx.saveHistory('diag', { at: r.generated, issues: iss.length });
     toast(T('Диагностика завершена', 'Diagnostics finished'), 'good');
+    window.api.notify({ title: T('Диагностика завершена', 'Diagnostics finished'), page: 'diag',
+      body: iss.length ? `${countLabel(iss.length, ['замечание', 'замечания', 'замечаний'], ['finding', 'findings'])}: ${iss[0].t}` : T('Проблем не найдено', 'No problems found') });
   }
   render();
 }

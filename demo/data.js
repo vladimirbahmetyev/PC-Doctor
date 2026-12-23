@@ -47,7 +47,7 @@ const crashes = [
   { d: 1.2, kind: 'bugcheck', code: '0x116' },
   { d: 3.6, kind: 'kp41' },
   { d: 11.4, kind: 'bugcheck', code: '0x9F' },
-  { d: 26.8, kind: 'kp41' },
+  { d: 28.8, kind: 'kp41' },
   { d: 53.1, kind: 'kp41' },
 ];
 function incidents() {
@@ -67,6 +67,19 @@ function incidents() {
     whea: [{ time: ago(11.4, -0.01), id: 17, level: 'Warning', msg: 'A corrected hardware error has occurred. Component: PCI Express Root Port. Error Source: Advanced Error Reporting (PCI Express)' }],
     hangs: [{ time: ago(2, 6), app: 'explorer.exe' }, { time: ago(19, 3), app: 'chrome.exe' }],
     dumps: dumps(),
+    logFrom: ago(90),
+    changes: [
+      { time: ago(12.6, 3), kind: 'driver', name: 'nv_dispi.inf', provider: 'NVIDIA', cls: 'Display', ver: '32.0.15.6614' },
+      { time: ago(12.6, 2.99), kind: 'driver', name: 'nvhda.inf', provider: 'NVIDIA Corporation', cls: 'MEDIA', ver: '1.4.2.6' },
+      { time: ago(14.2, 1), kind: 'windows', name: '2026-12 Cumulative Update for Windows 11 Version 24H2 (KB5000001)' },
+      { time: ago(16.1, 4), kind: 'kernel', name: 'MSI Afterburner', file: 'RTCore64.sys' },
+      { time: ago(15).slice(0, 10) + 'T00:00:00', kind: 'app', name: 'MSI Afterburner 4.6.5', ver: '4.6.5', day: true },
+      { time: ago(15).slice(0, 10) + 'T00:00:00', kind: 'app', name: 'Discord', ver: '1.0.9180', day: true },
+      { time: ago(41, 2), kind: 'windows', name: '2026-11 Cumulative Update for Windows 11 Version 24H2 (KB5000000)' },
+      { time: ago(44, 1), kind: 'driver', name: 'rt640x64.inf', provider: 'Realtek', cls: 'Net', ver: '10.72.524.2026' },
+      { time: ago(5).slice(0, 10) + 'T00:00:00', kind: 'app', name: 'Mozilla Firefox', ver: '146.0', day: true },
+      { time: ago(62).slice(0, 10) + 'T00:00:00', kind: 'app', name: '7-Zip 25.01', ver: '25.01', day: true },
+    ],
   };
 }
 function dumps() {

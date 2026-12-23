@@ -11,6 +11,7 @@ export function run(ctx, pageId, script, args = [], onEvent) {
       console.error(script, r);
       const why = (r.stderr || '').split('\n').find((l) => l.trim()) || T('код ', 'exit code ') + r.code;
       toast(T(`Не удалось выполнить ${script}: ${why}`, `${script} failed: ${why}`), 'critical', 7000);
+      window.api.notify({ title: T('Не получилось', 'Something failed'), body: `${script}: ${why}`, page: pageId, warn: true });
       return null;
     }
     return r.data;

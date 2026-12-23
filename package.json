@@ -1,7 +1,7 @@
 {
   "name": "pc-doctor",
   "productName": "PC Doctor",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "description": "Windows diagnostics and cleanup: crashes, drivers, event logs, disk space",
   "license": "UNLICENSED",
   "main": "src/main.js",

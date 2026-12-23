@@ -32,6 +32,7 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
+  win.on('focus', () => win.flashFrame(false));
   // крестик прячет окно в трей, чтобы не закрыть случайно посреди проверки или очистки
   win.on('close', (e) => {
     if (quitting || process.env.PCDOC_SHOTS) return;
@@ -82,22 +83,39 @@ function quit() { quitting = true; app.quit(); }
 app.on('before-quit', () => { quitting = true; }); // и при установке обновления
 
 function createTray() {
+  const { readSettings, writeSettings } = require('./updater');
   const ru = uiLang().lang === 'ru';
   tray = new Tray(ICON);
   tray.setToolTip('PC Doctor');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: ru ? 'Открыть PC Doctor' : 'Open PC Doctor', click: showWindow },
+    { type: 'checkbox', label: ru ? 'Уведомлять, когда проверка закончилась' : 'Notify when a check finishes', checked: readSettings().notify !== false,
+      click: (item) => writeSettings({ ...readSettings(), notify: item.checked }) },
     { type: 'separator' },
     { label: ru ? 'Выход' : 'Exit', click: quit },
   ]));
   tray.on('click', showWindow);
+  tray.on('balloon-click', () => { showWindow(); if (balloonPage) win.webContents.send('app:go', balloonPage); });
 }
+
+// Проверка закончилась, а окно спрятано или не в фокусе: уведомление из трея, клик открывает раздел.
+// Именно balloon, а не Notification: ему не нужен ярлык в меню «Пуск», поэтому работает и в портативной версии
+let balloonPage = null;
+ipcMain.handle('app:notify', (e, { title, body, page, warn }) => {
+  if (!tray || !win || win.isDestroyed() || (win.isVisible() && win.isFocused())) return false;
+  if (require('./updater').readSettings().notify === false) return false;
+  balloonPage = String(page || '');
+  tray.displayBalloon({ iconType: warn ? 'warning' : 'info', title: String(title).slice(0, 60), content: String(body || 'PC Doctor').slice(0, 250) });
+  if (win.isVisible()) win.flashFrame(true);
+  return true;
+});
 
 // один раз за запуск: подсказать, куда делось окно
 let hinted = false;
 function hintTray() {
   if (hinted || !tray) return;
   hinted = true;
+  balloonPage = null;
   const ru = uiLang().lang === 'ru';
   tray.displayBalloon({
     iconType: 'info', title: 'PC Doctor',
